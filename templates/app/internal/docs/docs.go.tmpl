@@ -1,7 +1,10 @@
 package docs
 
 import (
+	"crypto/rand"
 	"crypto/subtle"
+	"encoding/base64"
+	"fmt"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -36,8 +39,10 @@ func basicAuth(username, password string) gin.HandlerFunc {
 }
 
 func swaggerHTML(ctx *gin.Context) {
+	nonce := cspNonce()
 	ctx.Header("Content-Type", "text/html; charset=utf-8")
-	ctx.String(http.StatusOK, `<!doctype html>
+	ctx.Header("Content-Security-Policy", docsCSP(nonce))
+	ctx.String(http.StatusOK, fmt.Sprintf(`<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -47,11 +52,29 @@ func swaggerHTML(ctx *gin.Context) {
 <body>
   <div id="swagger-ui"></div>
   <script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
-  <script>
+  <script nonce="%s">
     SwaggerUIBundle({ url: "/docs/openapi.json", dom_id: "#swagger-ui" });
   </script>
 </body>
-</html>`)
+</html>`, nonce))
+}
+
+func docsCSP(nonce string) string {
+	return "default-src 'self'; " +
+		"style-src 'self' https://unpkg.com; " +
+		"script-src 'self' https://unpkg.com 'nonce-" + nonce + "'; " +
+		"img-src 'self' data:; " +
+		"font-src 'self' https://unpkg.com data:; " +
+		"connect-src 'self'; " +
+		"frame-ancestors 'none'"
+}
+
+func cspNonce() string {
+	var bytes [16]byte
+	if _, err := rand.Read(bytes[:]); err != nil {
+		return "goadminx-docs"
+	}
+	return base64.RawStdEncoding.EncodeToString(bytes[:])
 }
 
 func openAPI(appName string) gin.HandlerFunc {
@@ -63,36 +86,36 @@ func openAPI(appName string) gin.HandlerFunc {
 				"version": "0.1.0",
 			},
 			"paths": gin.H{
-				"/api/auth/register": authPath("Register a user"),
-				"/api/auth/login": authPath("Login with email and password"),
-				"/api/auth/refresh": authPath("Refresh an access token"),
-				"/api/auth/logout": authPath("Revoke a refresh token"),
+				"/api/auth/register":        authPath("Register a user"),
+				"/api/auth/login":           authPath("Login with email and password"),
+				"/api/auth/refresh":         authPath("Refresh an access token"),
+				"/api/auth/logout":          authPath("Revoke a refresh token"),
 				"/api/auth/forgot-password": authPath("Request a password reset token"),
-				"/api/auth/reset-password": authPath("Reset a password"),
-				"/api/auth/verify-email": authPath("Verify an email address"),
+				"/api/auth/reset-password":  authPath("Reset a password"),
+				"/api/auth/verify-email":    authPath("Verify an email address"),
 				"/api/auth/me": gin.H{
 					"get": gin.H{
 						"summary": "Return the authenticated user",
-						"tags": []string{"Auth"},
+						"tags":    []string{"Auth"},
 					},
 				},
 				// goadminx:openapi-paths
 				"/api/{resource}": gin.H{
-					"get": crudOperation("List generated resources"),
+					"get":  crudOperation("List generated resources"),
 					"post": crudOperation("Create a generated resource"),
 				},
 				"/api/{resource}/{id}": gin.H{
-					"get": crudOperation("Get a generated resource"),
-					"put": crudOperation("Replace a generated resource"),
-					"patch": crudOperation("Update a generated resource"),
+					"get":    crudOperation("Get a generated resource"),
+					"put":    crudOperation("Replace a generated resource"),
+					"patch":  crudOperation("Update a generated resource"),
 					"delete": crudOperation("Delete a generated resource"),
 				},
 			},
 			"components": gin.H{
 				"securitySchemes": gin.H{
 					"bearerAuth": gin.H{
-						"type": "http",
-						"scheme": "bearer",
+						"type":         "http",
+						"scheme":       "bearer",
 						"bearerFormat": "JWT",
 					},
 				},
@@ -105,7 +128,7 @@ func authPath(summary string) gin.H {
 	return gin.H{
 		"post": gin.H{
 			"summary": summary,
-			"tags": []string{"Auth"},
+			"tags":    []string{"Auth"},
 		},
 	}
 }
@@ -148,7 +171,7 @@ func crudOperation(summary string) gin.H {
 func resourceOperation(summary, tag string, parameters []gin.H) gin.H {
 	operation := gin.H{
 		"summary": summary,
-		"tags": []string{tag},
+		"tags":    []string{tag},
 		"security": []gin.H{
 			{"bearerAuth": []string{}},
 		},

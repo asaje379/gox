@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -18,6 +19,30 @@ func TestDocsRequireBasicAuth(t *testing.T) {
 	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/docs", nil))
 	if response.Code != http.StatusUnauthorized {
 		t.Fatalf("expected status 401, got %d", response.Code)
+	}
+}
+
+func TestDocsHTMLAllowsSwaggerAssetsWithNonce(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	RegisterRoutes(router, Config{AppName: "testapp", Username: "admin", Password: "secret"})
+
+	request := httptest.NewRequest(http.MethodGet, "/docs", nil)
+	request.SetBasicAuth("admin", "secret")
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected status 200, got %d", response.Code)
+	}
+
+	csp := response.Header().Get("Content-Security-Policy")
+	for _, want := range []string{"https://unpkg.com", "script-src", "'nonce-"} {
+		if !strings.Contains(csp, want) {
+			t.Fatalf("expected CSP to contain %q, got %q", want, csp)
+		}
+	}
+	if !strings.Contains(response.Body.String(), `nonce="`) {
+		t.Fatalf("expected docs HTML to include a nonce script, got:\n%s", response.Body.String())
 	}
 }
 
