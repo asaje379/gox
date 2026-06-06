@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
@@ -97,6 +98,10 @@ func openAPI(appName string) gin.HandlerFunc {
 					"get": gin.H{
 						"summary": "Return the authenticated user",
 						"tags":    []string{"Auth"},
+						"security": []gin.H{
+							{"bearerAuth": []string{}},
+						},
+						"responses": operationResponses("UserResponse", "ErrorResponse", http.StatusOK, http.StatusUnauthorized),
 					},
 				},
 				// goadminx:openapi-paths
@@ -126,40 +131,52 @@ func openAPI(appName string) gin.HandlerFunc {
 }
 
 func authPath(summary, schema string) gin.H {
+	successSchema := "TokenPairResponse"
+	successStatus := http.StatusOK
+	switch schema {
+	case "RegisterRequest":
+		successStatus = http.StatusCreated
+	case "EmailRequest":
+		successSchema = "StatusResponse"
+	case "ResetPasswordRequest", "TokenRequest":
+		successSchema = "StatusResponse"
+	}
+
 	return gin.H{
 		"post": gin.H{
 			"summary":     summary,
 			"tags":        []string{"Auth"},
 			"requestBody": schemaRequestBody(schema),
+			"responses":   operationResponses(successSchema, "ErrorResponse", successStatus, http.StatusBadRequest, http.StatusUnauthorized),
 		},
 	}
 }
 
 func crudCollectionPath(resource string) gin.H {
 	return gin.H{
-		"get":  resourceOperation("List "+resource, resource, queryParameters(), ""),
-		"post": resourceOperation("Create "+resource, resource, nil, "GenericResourceRequest"),
+		"get":  resourceOperation("List "+resource, resource, queryParameters(), "", http.StatusOK),
+		"post": resourceOperation("Create "+resource, resource, nil, "GenericResourceRequest", http.StatusCreated),
 	}
 }
 
 func crudItemPath(resource string) gin.H {
 	return gin.H{
-		"get":    resourceOperation("Get "+resource, resource, idParameters(), ""),
-		"put":    resourceOperation("Replace "+resource, resource, idParameters(), "GenericResourceRequest"),
-		"patch":  resourceOperation("Update "+resource, resource, idParameters(), "GenericResourceRequest"),
-		"delete": resourceOperation("Delete "+resource, resource, idParameters(), ""),
+		"get":    resourceOperation("Get "+resource, resource, idParameters(), "", http.StatusOK),
+		"put":    resourceOperation("Replace "+resource, resource, idParameters(), "GenericResourceRequest", http.StatusOK),
+		"patch":  resourceOperation("Update "+resource, resource, idParameters(), "GenericResourceRequest", http.StatusOK),
+		"delete": resourceOperation("Delete "+resource, resource, idParameters(), "", http.StatusNoContent),
 	}
 }
 
 func crudRestorePath(resource string) gin.H {
 	return gin.H{
-		"post": resourceOperation("Restore "+resource, resource, idParameters(), ""),
+		"post": resourceOperation("Restore "+resource, resource, idParameters(), "", http.StatusOK),
 	}
 }
 
 func crudForceDeletePath(resource string) gin.H {
 	return gin.H{
-		"delete": resourceOperation("Force delete "+resource, resource, idParameters(), ""),
+		"delete": resourceOperation("Force delete "+resource, resource, idParameters(), "", http.StatusNoContent),
 	}
 }
 
@@ -171,10 +188,10 @@ func crudOperation(summary string, hasBody bool) gin.H {
 	return resourceOperation(summary, "Generated CRUD", []gin.H{
 		{"name": "resource", "in": "path", "required": true, "schema": gin.H{"type": "string"}},
 		{"name": "id", "in": "path", "required": false, "schema": gin.H{"type": "string"}},
-	}, schema)
+	}, schema, crudSuccessStatus(summary))
 }
 
-func resourceOperation(summary, tag string, parameters []gin.H, requestSchema string) gin.H {
+func resourceOperation(summary, tag string, parameters []gin.H, requestSchema string, successStatus int) gin.H {
 	operation := gin.H{
 		"summary": summary,
 		"tags":    []string{tag},
@@ -188,7 +205,26 @@ func resourceOperation(summary, tag string, parameters []gin.H, requestSchema st
 	if requestSchema != "" {
 		operation["requestBody"] = schemaRequestBody(requestSchema)
 	}
+	operation["responses"] = operationResponses(crudSuccessSchema(successStatus), "ErrorResponse", successStatus, http.StatusBadRequest, http.StatusUnauthorized, http.StatusNotFound)
 	return operation
+}
+
+func crudSuccessStatus(summary string) int {
+	switch {
+	case strings.HasPrefix(summary, "Create"):
+		return http.StatusCreated
+	case strings.HasPrefix(summary, "Delete"):
+		return http.StatusNoContent
+	default:
+		return http.StatusOK
+	}
+}
+
+func crudSuccessSchema(status int) string {
+	if status == http.StatusNoContent {
+		return ""
+	}
+	return "GenericResourceResponse"
 }
 
 func schemaRequestBody(schema string) gin.H {
@@ -202,8 +238,35 @@ func schemaRequestBody(schema string) gin.H {
 	}
 }
 
+func operationResponses(successSchema, errorSchema string, statuses ...int) gin.H {
+	responses := gin.H{}
+	for _, status := range statuses {
+		description := http.StatusText(status)
+		if description == "" {
+			description = "Response"
+		}
+		schema := errorSchema
+		if status >= 200 && status < 300 {
+			schema = successSchema
+		}
+		response := gin.H{"description": description}
+		if schema != "" {
+			response["content"] = gin.H{
+				"application/json": gin.H{
+					"schema": gin.H{"$ref": "#/components/schemas/" + schema},
+				},
+			}
+		}
+		responses[fmt.Sprintf("%d", status)] = response
+	}
+	return responses
+}
+
 func openAPISchemas() gin.H {
 	return gin.H{
+		"ErrorResponse": objectSchema([]string{"error"}, gin.H{
+			"error": stringSchema("invalid request", false),
+		}),
 		"RegisterRequest": objectSchema([]string{"email", "password"}, gin.H{
 			"name":     stringSchema("Jane Admin", false),
 			"email":    stringSchema("jane@example.com", true),
@@ -226,10 +289,33 @@ func openAPISchemas() gin.H {
 		"TokenRequest": objectSchema([]string{"token"}, gin.H{
 			"token": stringSchema("verification-token", false),
 		}),
+		"TokenPairResponse": objectSchema([]string{"access_token", "refresh_token", "user"}, gin.H{
+			"access_token":  stringSchema("jwt-access-token", false),
+			"refresh_token": stringSchema("refresh-token", false),
+			"user":          refSchema("UserResponse"),
+		}),
+		"UserResponse": objectSchema([]string{"id", "email", "is_admin"}, gin.H{
+			"id":       stringSchema("user_123", false),
+			"name":     stringSchema("Jane Admin", false),
+			"email":    stringSchema("jane@example.com", true),
+			"is_admin": gin.H{"type": "boolean", "example": false},
+		}),
+		"StatusResponse": objectSchema([]string{"status"}, gin.H{
+			"status": stringSchema("ok", false),
+		}),
 		"GenericResourceRequest": gin.H{
 			"type":                 "object",
 			"additionalProperties": true,
 			"example": gin.H{
+				"name":  "Acme",
+				"email": "contact@example.com",
+			},
+		},
+		"GenericResourceResponse": gin.H{
+			"type":                 "object",
+			"additionalProperties": true,
+			"example": gin.H{
+				"id":    "resource_123",
 				"name":  "Acme",
 				"email": "contact@example.com",
 			},
@@ -255,6 +341,10 @@ func stringSchema(example string, email bool) gin.H {
 
 func passwordSchema() gin.H {
 	return gin.H{"type": "string", "format": "password", "minLength": 8, "example": "change-me-123"}
+}
+
+func refSchema(schema string) gin.H {
+	return gin.H{"$ref": "#/components/schemas/" + schema}
 }
 
 func idParameters() []gin.H {

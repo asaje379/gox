@@ -76,13 +76,22 @@ func TestDocsOpenAPIIncludesAuthAndCRUD(t *testing.T) {
 	if payload.Paths["/api/auth/login"]["post"]["requestBody"] == nil {
 		t.Fatal("expected login operation to define a requestBody")
 	}
+	if payload.Paths["/api/auth/login"]["post"]["responses"] == nil {
+		t.Fatal("expected login operation to define responses")
+	}
 	if payload.Paths["/api/{resource}"]["post"]["requestBody"] == nil {
 		t.Fatal("expected generic create operation to define a requestBody")
+	}
+	if payload.Paths["/api/{resource}"]["post"]["responses"] == nil {
+		t.Fatal("expected generic create operation to define responses")
 	}
 	if payload.Paths["/api/{resource}/{id}"]["patch"]["requestBody"] == nil {
 		t.Fatal("expected generic patch operation to define a requestBody")
 	}
-	for _, schema := range []string{"LoginRequest", "RegisterRequest", "GenericResourceRequest"} {
+	if payload.Paths["/api/{resource}/{id}"]["delete"]["responses"] == nil {
+		t.Fatal("expected generic delete operation to define responses")
+	}
+	for _, schema := range []string{"LoginRequest", "RegisterRequest", "GenericResourceRequest", "TokenPairResponse", "ErrorResponse"} {
 		if _, ok := payload.Components.Schemas[schema]; !ok {
 			t.Fatalf("expected schema %s in OpenAPI components", schema)
 		}
