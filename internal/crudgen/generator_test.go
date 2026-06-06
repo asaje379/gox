@@ -41,6 +41,12 @@ func TestGenerateModelAndCRUD(t *testing.T) {
 	if !strings.Contains(router, "products.RegisterRoutes(authenticated, rbacService") {
 		t.Fatalf("expected products routes to be registered:\n%s", router)
 	}
+	if !strings.Contains(router, "adminRegistry.Register(products.AdminResource())") {
+		t.Fatalf("expected products admin resource to be registered:\n%s", router)
+	}
+	if !strings.Contains(router, "products.RegisterAdminRoutes(adminGroup") {
+		t.Fatalf("expected products admin routes to be registered:\n%s", router)
+	}
 
 	migrate := readFile(t, filepath.Join(appDir, "internal", "database", "migrate.go"))
 	if !strings.Contains(migrate, "products.AutoMigrate(db)") {
@@ -84,10 +90,19 @@ import (
 func NewRouter() {
 	rbacService := rbac.NewService(nil)
 	authenticated := "api"
+	adminRegistry := registry{}
+	adminGroup := "admin"
 	_ = authenticated
 	_ = rbacService
+	_ = adminGroup
+	// goadminx:admin-resources
 	// goadminx:register-routes
+	// goadminx:admin-routes
 }
+
+type registry struct{}
+
+func (registry) Register(...any) {}
 `)
 	writeFile(t, filepath.Join(dir, "internal", "database", "migrate.go"), `package database
 

@@ -94,6 +94,20 @@ func GenerateCRUD(options Options) error {
 		return err
 	}
 	if err := insertOnce(
+		filepath.Join(options.AppDir, "internal", "app", "router.go"),
+		"// goadminx:admin-resources",
+		fmt.Sprintf("\tadminRegistry.Register(%s.AdminResource())\n", options.Spec.Package),
+	); err != nil {
+		return err
+	}
+	if err := insertOnce(
+		filepath.Join(options.AppDir, "internal", "app", "router.go"),
+		"// goadminx:admin-routes",
+		fmt.Sprintf("\t%s.RegisterAdminRoutes(adminGroup, %s.NewHandler(%s.NewService(%s.NewRepository(db))))\n", options.Spec.Package, options.Spec.Package, options.Spec.Package, options.Spec.Package),
+	); err != nil {
+		return err
+	}
+	if err := insertOnce(
 		filepath.Join(options.AppDir, "internal", "database", "migrate.go"),
 		"// goadminx:migration-imports",
 		fmt.Sprintf("\t\"%s/internal/modules/%s\"\n", options.ModulePath, options.Spec.Package),
@@ -190,6 +204,18 @@ func render(tmpl string, options Options) (string, error) {
 				}
 			}
 			return result
+		},
+		"adminInputType": func(field Field) string {
+			switch field.GoType {
+			case "int", "float64":
+				return "number"
+			case "bool":
+				return "checkbox"
+			case "time.Time":
+				return "datetime-local"
+			default:
+				return "text"
+			}
 		},
 	}).Parse(tmpl)
 	if err != nil {

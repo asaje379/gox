@@ -462,7 +462,211 @@ var Permissions = rbac.ResourcePermissions("{{ .Spec.Route }}")
 
 const adminTemplate = `package {{ .Spec.Package }}
 
-const AdminResource = "{{ .Spec.Route }}"
+import (
+	"fmt"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/gin-gonic/gin"
+
+	"{{ .ModulePath }}/internal/admin"
+	"{{ .ModulePath }}/internal/shared"
+)
+
+func AdminResource() admin.Resource {
+	return admin.Resource{
+		ID: "{{ .Spec.Route }}",
+		Label: "{{ .Spec.Name }}",
+		Route: "/admin/resources/{{ .Spec.Route }}",
+		Description: "Generated {{ .Spec.Name }} resource",
+		Fields: []admin.Field{
+{{- range .Spec.Fields }}
+			{Key: "{{ .JSON }}", Label: "{{ .GoName }}", Type: "{{ adminInputType . }}"},
+{{- end }}
+		},
+	}
+}
+
+func RegisterAdminRoutes(group *gin.RouterGroup, handler *Handler) {
+	group.GET("/resources/{{ .Spec.Route }}", handler.AdminList)
+	group.GET("/resources/{{ .Spec.Route }}/new", handler.AdminNew)
+	group.POST("/resources/{{ .Spec.Route }}", handler.AdminCreate)
+	group.GET("/resources/{{ .Spec.Route }}/:id/edit", handler.AdminEdit)
+	group.POST("/resources/{{ .Spec.Route }}/:id", handler.AdminUpdate)
+	group.POST("/resources/{{ .Spec.Route }}/:id/delete", handler.AdminDelete)
+}
+
+func (h *Handler) AdminList(ctx *gin.Context) {
+	query := shared.ParseListQuery(ctx, 50)
+	items, total, err := h.service.List(ctx.Request.Context(), query)
+	if err != nil {
+		ctx.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	admin.RenderResourceList(ctx, AdminResource(), adminRows(items), shared.NewListMeta(query, total), ctx.Query("notice"))
+}
+
+func (h *Handler) AdminNew(ctx *gin.Context) {
+	admin.RenderResourceForm(ctx, AdminResource(), "/admin/resources/{{ .Spec.Route }}", map[string]string{}, nil, "create")
+}
+
+func (h *Handler) AdminCreate(ctx *gin.Context) {
+	input, errors := bindCreate{{ .Spec.Name }}AdminInput(ctx)
+	if len(errors) > 0 {
+		admin.RenderResourceForm(ctx, AdminResource(), "/admin/resources/{{ .Spec.Route }}", adminFormValues(ctx), errors, "create")
+		return
+	}
+	if _, err := h.service.Create(ctx.Request.Context(), input); err != nil {
+		admin.RenderResourceForm(ctx, AdminResource(), "/admin/resources/{{ .Spec.Route }}", adminFormValues(ctx), []string{err.Error()}, "create")
+		return
+	}
+	ctx.Redirect(http.StatusFound, "/admin/resources/{{ .Spec.Route }}?notice=created")
+}
+
+func (h *Handler) AdminEdit(ctx *gin.Context) {
+	item, err := h.service.GetByID(ctx.Request.Context(), ctx.Param("id"))
+	if err != nil {
+		ctx.String(http.StatusNotFound, err.Error())
+		return
+	}
+	admin.RenderResourceForm(ctx, AdminResource(), "/admin/resources/{{ .Spec.Route }}/"+item.ID, adminValues(item), nil, "edit")
+}
+
+func (h *Handler) AdminUpdate(ctx *gin.Context) {
+	input, errors := bindUpdate{{ .Spec.Name }}AdminInput(ctx)
+	if len(errors) > 0 {
+		admin.RenderResourceForm(ctx, AdminResource(), "/admin/resources/{{ .Spec.Route }}/"+ctx.Param("id"), adminFormValues(ctx), errors, "edit")
+		return
+	}
+	if _, err := h.service.Update(ctx.Request.Context(), ctx.Param("id"), input); err != nil {
+		admin.RenderResourceForm(ctx, AdminResource(), "/admin/resources/{{ .Spec.Route }}/"+ctx.Param("id"), adminFormValues(ctx), []string{err.Error()}, "edit")
+		return
+	}
+	ctx.Redirect(http.StatusFound, "/admin/resources/{{ .Spec.Route }}?notice=updated")
+}
+
+func (h *Handler) AdminDelete(ctx *gin.Context) {
+	if err := h.service.Delete(ctx.Request.Context(), ctx.Param("id")); err != nil {
+		ctx.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	ctx.Redirect(http.StatusFound, "/admin/resources/{{ .Spec.Route }}?notice=deleted")
+}
+
+func adminRows(items []{{ .Spec.Name }}) []admin.Row {
+	rows := make([]admin.Row, 0, len(items))
+	for _, item := range items {
+		rows = append(rows, admin.Row{
+			ID: item.ID,
+			Cells: []admin.Cell{
+{{- range .Spec.Fields }}
+				{Label: "{{ .GoName }}", Value: adminFormat(item.{{ .GoName }})},
+{{- end }}
+			},
+		})
+	}
+	return rows
+}
+
+func adminValues(item *{{ .Spec.Name }}) map[string]string {
+	return map[string]string{
+{{- range .Spec.Fields }}
+		"{{ .JSON }}": adminFormat(item.{{ .GoName }}),
+{{- end }}
+	}
+}
+
+func adminFormValues(ctx *gin.Context) map[string]string {
+	return map[string]string{
+{{- range .Spec.Fields }}
+		"{{ .JSON }}": ctx.PostForm("{{ .JSON }}"),
+{{- end }}
+	}
+}
+
+func bindCreate{{ .Spec.Name }}AdminInput(ctx *gin.Context) (Create{{ .Spec.Name }}Request, []string) {
+	var errors []string
+	return Create{{ .Spec.Name }}Request{
+{{- range .Spec.Fields }}
+{{- if eq .GoType "int" }}
+		{{ .GoName }}: adminFormInt(ctx, "{{ .JSON }}", "{{ .GoName }}", &errors),
+{{- else if eq .GoType "float64" }}
+		{{ .GoName }}: adminFormFloat(ctx, "{{ .JSON }}", "{{ .GoName }}", &errors),
+{{- else if eq .GoType "bool" }}
+		{{ .GoName }}: adminFormBool(ctx, "{{ .JSON }}"),
+{{- else if eq .GoType "time.Time" }}
+		{{ .GoName }}: adminFormTime(ctx, "{{ .JSON }}", "{{ .GoName }}", &errors),
+{{- else }}
+		{{ .GoName }}: ctx.PostForm("{{ .JSON }}"),
+{{- end }}
+{{- end }}
+	}, errors
+}
+
+func bindUpdate{{ .Spec.Name }}AdminInput(ctx *gin.Context) (Update{{ .Spec.Name }}Request, []string) {
+	var errors []string
+	return Update{{ .Spec.Name }}Request{
+{{- range .Spec.Fields }}
+{{- if eq .GoType "int" }}
+		{{ .GoName }}: adminFormInt(ctx, "{{ .JSON }}", "{{ .GoName }}", &errors),
+{{- else if eq .GoType "float64" }}
+		{{ .GoName }}: adminFormFloat(ctx, "{{ .JSON }}", "{{ .GoName }}", &errors),
+{{- else if eq .GoType "bool" }}
+		{{ .GoName }}: adminFormBool(ctx, "{{ .JSON }}"),
+{{- else if eq .GoType "time.Time" }}
+		{{ .GoName }}: adminFormTime(ctx, "{{ .JSON }}", "{{ .GoName }}", &errors),
+{{- else }}
+		{{ .GoName }}: ctx.PostForm("{{ .JSON }}"),
+{{- end }}
+{{- end }}
+	}, errors
+}
+
+func adminFormInt(ctx *gin.Context, key, label string, errors *[]string) int {
+	value, err := strconv.Atoi(ctx.PostForm(key))
+	if err != nil {
+		*errors = append(*errors, label+" must be an integer")
+	}
+	return value
+}
+
+func adminFormFloat(ctx *gin.Context, key, label string, errors *[]string) float64 {
+	value, err := strconv.ParseFloat(ctx.PostForm(key), 64)
+	if err != nil {
+		*errors = append(*errors, label+" must be a number")
+	}
+	return value
+}
+
+func adminFormBool(ctx *gin.Context, key string) bool {
+	value := ctx.PostForm(key)
+	return value == "on" || value == "true" || value == "1"
+}
+
+func adminFormTime(ctx *gin.Context, key, label string, errors *[]string) time.Time {
+	value := ctx.PostForm(key)
+	if value == "" {
+		return time.Time{}
+	}
+	parsed, err := time.Parse("2006-01-02T15:04", value)
+	if err != nil {
+		*errors = append(*errors, label+" must be a date/time")
+	}
+	return parsed
+}
+
+func adminFormat(value any) string {
+	switch typed := value.(type) {
+	case time.Time:
+		if typed.IsZero() {
+			return ""
+		}
+		return typed.Format("2006-01-02T15:04")
+	default:
+		return fmt.Sprint(value)
+	}
+}
 `
 
 const handlerTestTemplate = `package {{ .Spec.Package }}
@@ -472,6 +676,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -529,6 +735,42 @@ func TestCRUDHandlers(t *testing.T) {
 	router.ServeHTTP(deleteResponse, httptest.NewRequest(http.MethodDelete, "/api/{{ .Spec.Route }}/"+created.ID, nil))
 	if deleteResponse.Code != http.StatusOK {
 		t.Fatalf("expected delete status 200, got %d", deleteResponse.Code)
+	}
+}
+
+func TestAdminCRUDHandlers(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	handler := NewHandler(NewService(NewMemoryRepository()))
+	RegisterAdminRoutes(router.Group("/admin"), handler)
+
+	form := url.Values{}
+{{- range .Spec.Fields }}
+{{- if eq .GoType "bool" }}
+	form.Set("{{ .JSON }}", "on")
+{{- else if eq .GoType "time.Time" }}
+	form.Set("{{ .JSON }}", "2026-01-02T15:04")
+{{- else if eq .GoType "string" }}
+	form.Set("{{ .JSON }}", "sample")
+{{- else }}
+	form.Set("{{ .JSON }}", "12")
+{{- end }}
+{{- end }}
+	createResponse := httptest.NewRecorder()
+	createRequest := httptest.NewRequest(http.MethodPost, "/admin/resources/{{ .Spec.Route }}", strings.NewReader(form.Encode()))
+	createRequest.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	router.ServeHTTP(createResponse, createRequest)
+	if createResponse.Code != http.StatusFound {
+		t.Fatalf("expected admin create redirect, got %d: %s", createResponse.Code, createResponse.Body.String())
+	}
+
+	listResponse := httptest.NewRecorder()
+	router.ServeHTTP(listResponse, httptest.NewRequest(http.MethodGet, "/admin/resources/{{ .Spec.Route }}", nil))
+	if listResponse.Code != http.StatusOK {
+		t.Fatalf("expected admin list status 200, got %d", listResponse.Code)
+	}
+	if !strings.Contains(listResponse.Body.String(), "{{ .Spec.Name }}") {
+		t.Fatalf("expected admin list to render resource name:\n%s", listResponse.Body.String())
 	}
 }
 `

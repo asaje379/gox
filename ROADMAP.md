@@ -55,7 +55,7 @@ Convention de statut:
 - [x] Phase 5 - Securite de base.
 - [x] Phase 6 - Swagger protege.
 - [x] Phase 7 - Generateur model et CRUD.
-- [ ] Phase 8 - Admin HTMX minimal.
+- [x] Phase 8 - Admin HTMX minimal.
 - [ ] Phase 9 - Worker et jobs async.
 - [ ] Phase 10 - Module fichiers centralise.
 - [ ] Phase 11 - Realtime SSE.
@@ -383,32 +383,48 @@ Validation de fin de phase:
 
 ## Phase 8 - Admin HTMX minimal
 
+Statut: [x] termine et valide
+
 Priorite: haute
 
 Objectif: livrer un backoffice utilisable sur `/admin`.
 
 Livrables:
 
-- Login admin.
-- Dashboard.
-- Sidebar des modeles administrables.
-- Users, groups, permissions.
-- Liste, recherche, pagination, create, edit, delete.
-- Vue des erreurs 500.
+- [x] Login admin.
+- [x] Dashboard.
+- [x] Sidebar des modeles administrables.
+- [x] Users, groups, permissions.
+- [x] Liste, recherche, pagination, create, edit, delete.
+- [x] Vue des erreurs 500.
+- [x] Traduction interface `en/fr`.
+- [x] Theming `light`, `system`, `dark`.
+- [x] Styles reutilisables et coherents pour dashboard admin.
 
 Taches:
 
-- [ ] Ajouter templates Go/HTMX.
-- [ ] Ajouter session ou auth admin.
-- [ ] Ajouter registry des modeles administrables.
-- [ ] Generer `admin.go` pour chaque CRUD.
-- [ ] Ajouter routes admin minimales.
+- [x] Ajouter templates Go/HTMX.
+- [x] Ajouter session ou auth admin.
+- [x] Ajouter registry des modeles administrables.
+- [x] Generer `admin.go` pour chaque CRUD.
+- [x] Ajouter routes admin minimales.
+- [x] Ajouter preferences langue/theme persistables.
+- [x] Ajouter tests admin et tests de generation CRUD admin.
 
 Critere d'acceptation:
 
-- `/admin` affiche dashboard + users + groups + permissions.
-- Un CRUD genere apparait dans l'admin.
-- Une ressource peut etre creee, modifiee et supprimee depuis l'admin.
+- [x] `/admin` affiche dashboard + users + groups + permissions.
+- [x] Un CRUD genere apparait dans l'admin.
+- [x] Une ressource peut etre creee, modifiee et supprimee depuis l'admin.
+- [x] L'interface admin peut basculer entre anglais et francais.
+- [x] L'interface admin respecte `light`, `system` et `dark`.
+
+Validation de fin de phase:
+
+- [x] Roadmap mise a jour.
+- [x] Tests ecrits ou ajustes.
+- [x] Tests executes.
+- [x] Commit cree.
 
 ## Phase 9 - Worker et jobs async
 

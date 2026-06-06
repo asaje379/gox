@@ -28,6 +28,14 @@ func TestCreateModelAndCRUDCommands(t *testing.T) {
 		t.Fatalf("expected generated handler: %v", err)
 	}
 
+	router, err := os.ReadFile(filepath.Join(appDir, "internal", "app", "router.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(router), "adminRegistry.Register(products.AdminResource())") {
+		t.Fatalf("expected generated admin resource registration, got:\n%s", string(router))
+	}
+
 	docs, err := os.ReadFile(filepath.Join(appDir, "internal", "docs", "docs.go"))
 	if err != nil {
 		t.Fatal(err)
@@ -56,10 +64,19 @@ import (
 func NewRouter() {
 	rbacService := rbac.NewService(nil)
 	authenticated := "api"
+	adminRegistry := registry{}
+	adminGroup := "admin"
 	_ = authenticated
 	_ = rbacService
+	_ = adminGroup
+	// goadminx:admin-resources
 	// goadminx:register-routes
+	// goadminx:admin-routes
 }
+
+type registry struct{}
+
+func (registry) Register(...any) {}
 `)
 	writeCLIFile(t, filepath.Join(appDir, "internal", "database", "migrate.go"), `package database
 

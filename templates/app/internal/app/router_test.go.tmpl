@@ -34,3 +34,19 @@ func TestHealthRoutes(t *testing.T) {
 		}
 	}
 }
+
+func TestAdminRoutes(t *testing.T) {
+	router := NewRouter(nil, slog.Default(), config.Load())
+
+	loginResponse := httptest.NewRecorder()
+	router.ServeHTTP(loginResponse, httptest.NewRequest(http.MethodGet, "/admin/login", nil))
+	if loginResponse.Code != http.StatusOK {
+		t.Fatalf("expected admin login status 200, got %d", loginResponse.Code)
+	}
+
+	adminResponse := httptest.NewRecorder()
+	router.ServeHTTP(adminResponse, httptest.NewRequest(http.MethodGet, "/admin", nil))
+	if adminResponse.Code != http.StatusFound {
+		t.Fatalf("expected admin redirect status 302, got %d", adminResponse.Code)
+	}
+}
