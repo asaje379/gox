@@ -1,0 +1,85 @@
+package realtime
+
+import (
+	"net/http"
+	"time"
+
+	"github.com/gin-gonic/gin"
+
+	"{{ .ModulePath }}/internal/middleware"
+)
+
+type Handler struct {
+	hub    *Hub
+	tokens *TokenManager
+}
+
+func NewHandler(hub *Hub, tokens *TokenManager) *Handler {
+	return &Handler{hub: hub, tokens: tokens}
+}
+
+func RegisterRoutes(public *gin.RouterGroup, protected *gin.RouterGroup, handler *Handler) {
+	protected.POST("/token", handler.Token)
+	public.GET("/events", handler.Events)
+}
+
+func (h *Handler) Token(ctx *gin.Context) {
+	user, ok := middleware.CurrentUser(ctx)
+	if !ok {
+		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "missing user"})
+		return
+	}
+	channels := []string{"user:" + user.ID}
+	if user.IsAdmin {
+		channels = append(channels, "admin")
+	}
+	for _, channel := range ctx.QueryArray("channel") {
+		channels = append(channels, channel)
+	}
+	token, err := h.tokens.Generate(user.ID, user.IsAdmin, channels)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	ctx.JSON(http.StatusOK, gin.H{"auth_token": token, "channels": normalizeChannels(channels)})
+}
+
+func (h *Handler) Events(ctx *gin.Context) {
+	claims, err := h.tokens.Parse(ctx.Query("auth_token"))
+	if err != nil {
+		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "invalid realtime token"})
+		return
+	}
+
+	events, cancel := h.hub.Subscribe(claims.Channels, ctx.GetHeader("Last-Event-ID"))
+	defer cancel()
+
+	ctx.Header("Content-Type", "text/event-stream")
+	ctx.Header("Cache-Control", "no-cache")
+	ctx.Header("Connection", "keep-alive")
+	ctx.Status(http.StatusOK)
+	ctx.Writer.Flush()
+
+	heartbeat := time.NewTicker(20 * time.Second)
+	defer heartbeat.Stop()
+
+	for {
+		select {
+		case <-ctx.Request.Context().Done():
+			return
+		case event, ok := <-events:
+			if !ok {
+				return
+			}
+			if _, err := ctx.Writer.Write(FormatSSE(event)); err != nil {
+				return
+			}
+			ctx.Writer.Flush()
+		case <-heartbeat.C:
+			if _, err := ctx.Writer.Write([]byte(": heartbeat\n\n")); err != nil {
+				return
+			}
+			ctx.Writer.Flush()
+		}
+	}
+}

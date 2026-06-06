@@ -68,3 +68,31 @@ func TestWorkerFallsBackToRepositoryPolling(t *testing.T) {
 		t.Fatalf("expected fallback job to succeed, got %s", stored.Status)
 	}
 }
+
+func TestWorkerPublishesProgress(t *testing.T) {
+	ctx := context.Background()
+	repository := NewMemoryRepository()
+	registry := NewRegistry()
+	registry.Register(Handler{Name: "noop", Handle: func(context.Context, Job) error { return nil }})
+	publisher := &recordingPublisher{}
+
+	if _, err := Publish(ctx, repository, nil, "noop", nil); err != nil {
+		t.Fatal(err)
+	}
+	worker := NewWorker(repository, nil, registry, nil)
+	worker.SetPublisher(publisher)
+	if err := worker.ProcessOne(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if publisher.count == 0 {
+		t.Fatal("expected job progress events")
+	}
+}
+
+type recordingPublisher struct {
+	count int
+}
+
+func (p *recordingPublisher) Publish(string, string, any) {
+	p.count++
+}

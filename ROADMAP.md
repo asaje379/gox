@@ -58,7 +58,7 @@ Convention de statut:
 - [x] Phase 8 - Admin HTMX minimal.
 - [x] Phase 9 - Worker et jobs async.
 - [x] Phase 10 - Module fichiers centralise.
-- [ ] Phase 11 - Realtime SSE.
+- [x] Phase 11 - Realtime SSE.
 - [ ] Phase 12 - Imports CSV/Excel.
 - [ ] Phase 13 - Exports CSV/Excel/PDF.
 - [ ] Phase 14 - Cache Redis.
@@ -504,29 +504,39 @@ Validation de fin de phase:
 
 ## Phase 11 - Realtime SSE
 
+Statut: [x] termine et valide
+
 Priorite: haute
 
 Objectif: fournir une route unique pour notifications et progression.
 
 Livrables:
 
-- `GET /api/realtime/events?auth_token=...`.
-- Token court genere depuis route protegee.
-- Canaux `user:{id}`, `job:{id}`, `admin`.
-- Heartbeat.
-- Support `Last-Event-ID` lorsque possible.
+- [x] `GET /api/realtime/events?auth_token=...`.
+- [x] Token court genere depuis route protegee.
+- [x] Canaux `user:{id}`, `job:{id}`, `admin`.
+- [x] Heartbeat.
+- [x] Support `Last-Event-ID` lorsque possible.
 
 Taches:
 
-- [ ] Ajouter module `realtime`.
-- [ ] Ajouter generation token court.
-- [ ] Ajouter hub SSE mono-instance.
-- [ ] Ajouter option Redis Pub/Sub pour scale horizontal.
-- [ ] Brancher progression jobs.
+- [x] Ajouter module `realtime`.
+- [x] Ajouter generation token court.
+- [x] Ajouter hub SSE mono-instance.
+- [x] Ajouter option Redis Pub/Sub pour scale horizontal.
+- [x] Brancher progression jobs.
+- [x] Ajouter tests hub, token et handlers SSE.
 
 Critere d'acceptation:
 
-- Une progression de job peut etre diffusee via SSE.
+- [x] Une progression de job peut etre diffusee via SSE.
+
+Validation de fin de phase:
+
+- [x] Roadmap mise a jour.
+- [x] Tests ecrits ou ajustes.
+- [x] Tests executes.
+- [x] Commit cree.
 
 ## Phase 12 - Imports CSV/Excel
 

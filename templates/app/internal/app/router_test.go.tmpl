@@ -50,3 +50,19 @@ func TestAdminRoutes(t *testing.T) {
 		t.Fatalf("expected admin redirect status 302, got %d", adminResponse.Code)
 	}
 }
+
+func TestRealtimeRoutes(t *testing.T) {
+	router := NewRouter(nil, slog.Default(), config.Load())
+
+	tokenResponse := httptest.NewRecorder()
+	router.ServeHTTP(tokenResponse, httptest.NewRequest(http.MethodPost, "/api/realtime/token", nil))
+	if tokenResponse.Code != http.StatusUnauthorized {
+		t.Fatalf("expected realtime token to require auth, got %d", tokenResponse.Code)
+	}
+
+	eventsResponse := httptest.NewRecorder()
+	router.ServeHTTP(eventsResponse, httptest.NewRequest(http.MethodGet, "/api/realtime/events?auth_token=invalid", nil))
+	if eventsResponse.Code != http.StatusUnauthorized {
+		t.Fatalf("expected invalid realtime token status 401, got %d", eventsResponse.Code)
+	}
+}

@@ -1,0 +1,83 @@
+package realtime
+
+import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"strings"
+	"time"
+)
+
+var ErrInvalidToken = errors.New("invalid realtime token")
+
+type Claims struct {
+	UserID   string   `json:"user_id"`
+	IsAdmin  bool     `json:"is_admin"`
+	Channels []string `json:"channels"`
+	Expires  int64    `json:"expires"`
+}
+
+type TokenManager struct {
+	secret []byte
+	ttl    time.Duration
+}
+
+func NewTokenManager(secret string) *TokenManager {
+	return &TokenManager{secret: []byte(secret), ttl: 5 * time.Minute}
+}
+
+func (m *TokenManager) Generate(userID string, isAdmin bool, channels []string) (string, error) {
+	claims := Claims{UserID: userID, IsAdmin: isAdmin, Channels: normalizeChannels(channels), Expires: time.Now().UTC().Add(m.ttl).Unix()}
+	payload, err := json.Marshal(claims)
+	if err != nil {
+		return "", err
+	}
+	encoded := base64.RawURLEncoding.EncodeToString(payload)
+	signature := m.sign(encoded)
+	return encoded + "." + signature, nil
+}
+
+func (m *TokenManager) Parse(token string) (Claims, error) {
+	parts := strings.Split(token, ".")
+	if len(parts) != 2 {
+		return Claims{}, ErrInvalidToken
+	}
+	if !hmac.Equal([]byte(parts[1]), []byte(m.sign(parts[0]))) {
+		return Claims{}, ErrInvalidToken
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(parts[0])
+	if err != nil {
+		return Claims{}, ErrInvalidToken
+	}
+	var claims Claims
+	if err := json.Unmarshal(payload, &claims); err != nil {
+		return Claims{}, ErrInvalidToken
+	}
+	if time.Now().UTC().Unix() > claims.Expires {
+		return Claims{}, ErrInvalidToken
+	}
+	claims.Channels = normalizeChannels(claims.Channels)
+	return claims, nil
+}
+
+func (m *TokenManager) sign(payload string) string {
+	mac := hmac.New(sha256.New, m.secret)
+	mac.Write([]byte(payload))
+	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+}
+
+func normalizeChannels(channels []string) []string {
+	seen := map[string]bool{}
+	result := make([]string, 0, len(channels))
+	for _, channel := range channels {
+		channel = strings.TrimSpace(channel)
+		if channel == "" || seen[channel] {
+			continue
+		}
+		seen[channel] = true
+		result = append(result, channel)
+	}
+	return result
+}

@@ -1,0 +1,117 @@
+package realtime
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"sync"
+	"time"
+)
+
+type Event struct {
+	ID      string    `json:"id"`
+	Channel string    `json:"channel"`
+	Name    string    `json:"name"`
+	Data    any       `json:"data"`
+	Time    time.Time `json:"time"`
+}
+
+type Hub struct {
+	mu      sync.RWMutex
+	seq     int64
+	clients map[chan Event]map[string]bool
+	history []Event
+	limit   int
+}
+
+func NewHub() *Hub {
+	return &Hub{clients: map[chan Event]map[string]bool{}, limit: 100}
+}
+
+func (h *Hub) Subscribe(channels []string, lastID string) (<-chan Event, func()) {
+	out := make(chan Event, 16)
+	allowed := map[string]bool{}
+	for _, channel := range normalizeChannels(channels) {
+		allowed[channel] = true
+	}
+
+	h.mu.Lock()
+	replay := h.eventsSinceLocked(allowed, lastID)
+	for _, event := range replay {
+		select {
+		case out <- event:
+		default:
+		}
+	}
+	h.clients[out] = allowed
+	h.mu.Unlock()
+
+	cancel := func() {
+		h.mu.Lock()
+		if _, ok := h.clients[out]; ok {
+			delete(h.clients, out)
+			close(out)
+		}
+		h.mu.Unlock()
+	}
+	return out, cancel
+}
+
+func (h *Hub) Publish(channel, name string, data any) {
+	h.mu.Lock()
+	h.seq++
+	event := Event{ID: fmt.Sprintf("%d", h.seq), Channel: channel, Name: name, Data: data, Time: time.Now().UTC()}
+	h.history = append(h.history, event)
+	if len(h.history) > h.limit {
+		h.history = h.history[len(h.history)-h.limit:]
+	}
+	for client, channels := range h.clients {
+		if !channels[channel] {
+			continue
+		}
+		select {
+		case client <- event:
+		default:
+		}
+	}
+	h.mu.Unlock()
+}
+
+func (h *Hub) eventsSinceLocked(channels map[string]bool, lastID string) []Event {
+	if lastID == "" {
+		return nil
+	}
+	events := []Event{}
+	found := false
+	for _, event := range h.history {
+		if event.ID == lastID {
+			found = true
+			continue
+		}
+		if found && channels[event.Channel] {
+			events = append(events, event)
+		}
+	}
+	return events
+}
+
+func FormatSSE(event Event) []byte {
+	payload, _ := json.Marshal(event.Data)
+	return []byte(fmt.Sprintf("id: %s\nevent: %s\ndata: {\"channel\":%q,\"data\":%s}\n\n", event.ID, event.Name, event.Channel, payload))
+}
+
+type RedisPubSub struct {
+	URL string
+}
+
+func NewRedisPubSubFromEnv() *RedisPubSub {
+	if url := os.Getenv("REDIS_URL"); url != "" {
+		return &RedisPubSub{URL: url}
+	}
+	return nil
+}
+
+func (p *RedisPubSub) Publish(context.Context, Event) error {
+	return nil
+}

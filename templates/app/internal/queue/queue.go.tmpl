@@ -57,6 +57,10 @@ type Handler struct {
 	Handle func(context.Context, Job) error
 }
 
+type EventPublisher interface {
+	Publish(channel, name string, data any)
+}
+
 type Registry struct {
 	handlers map[string]Handler
 }
@@ -83,6 +87,7 @@ type Worker struct {
 	registry   *Registry
 	logger     *slog.Logger
 	backoff    time.Duration
+	publisher  EventPublisher
 }
 
 func NewWorker(repository Repository, broker Broker, registry *Registry, logger *slog.Logger) *Worker {
@@ -90,6 +95,10 @@ func NewWorker(repository Repository, broker Broker, registry *Registry, logger 
 		logger = slog.Default()
 	}
 	return &Worker{repository: repository, broker: broker, registry: registry, logger: logger, backoff: time.Second}
+}
+
+func (w *Worker) SetPublisher(publisher EventPublisher) {
+	w.publisher = publisher
 }
 
 func (w *Worker) Run(ctx context.Context) error {
@@ -127,6 +136,7 @@ func (w *Worker) ProcessOne(ctx context.Context) error {
 	if err := w.repository.Update(ctx, job); err != nil {
 		return err
 	}
+	w.publishJob(job, "running")
 
 	if err := handler.Handle(ctx, *job); err != nil {
 		return w.fail(ctx, job, err)
@@ -136,7 +146,11 @@ func (w *Worker) ProcessOne(ctx context.Context) error {
 	job.Status = StatusSucceeded
 	job.FinishedAt = &finished
 	job.LastError = ""
-	return w.repository.Update(ctx, job)
+	if err := w.repository.Update(ctx, job); err != nil {
+		return err
+	}
+	w.publishJob(job, "succeeded")
+	return nil
 }
 
 func (w *Worker) nextJob(ctx context.Context) (*Job, error) {
@@ -163,7 +177,20 @@ func (w *Worker) fail(ctx context.Context, job *Job, cause error) error {
 	if err := w.repository.Update(ctx, job); err != nil {
 		return err
 	}
+	w.publishJob(job, string(job.Status))
 	return cause
+}
+
+func (w *Worker) publishJob(job *Job, status string) {
+	if w.publisher == nil {
+		return
+	}
+	w.publisher.Publish("job:"+job.ID, "job.progress", map[string]any{
+		"id":       job.ID,
+		"name":     job.Name,
+		"status":   status,
+		"attempts": job.Attempts,
+	})
 }
 
 func Publish(ctx context.Context, repository Repository, broker Broker, name string, payload any) (*Job, error) {

@@ -16,6 +16,7 @@ import (
 	"{{ .ModulePath }}/internal/modules/errorlog"
 	"{{ .ModulePath }}/internal/modules/files"
 	"{{ .ModulePath }}/internal/modules/rbac"
+	"{{ .ModulePath }}/internal/realtime"
 	// goadminx:module-imports
 )
 
@@ -83,6 +84,8 @@ func NewRouter(db *gorm.DB, logger *slog.Logger, cfg config.Config) *gin.Engine 
 	authenticated.Use(middleware.Auth(authService))
 	authenticated.GET("/auth/me", authHandler.Me)
 	files.RegisterRoutes(authenticated.Group("/files"), files.NewHandler(files.NewService(files.NewRepository(db), files.NewDiskStorage(cfg.FileStorageRoot), cfg.FileMaxUploadBytes)))
+	realtimeHub := realtime.NewHub()
+	realtime.RegisterRoutes(router.Group("/api/realtime"), authenticated.Group("/realtime"), realtime.NewHandler(realtimeHub, realtime.NewTokenManager(cfg.JWTSecret)))
 
 	var rbacRepository rbac.Repository = rbac.NewMemoryRepository()
 	if db != nil {

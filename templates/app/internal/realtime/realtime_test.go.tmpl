@@ -1,0 +1,76 @@
+package realtime
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/gin-gonic/gin"
+
+	"{{ .ModulePath }}/internal/middleware"
+	"{{ .ModulePath }}/internal/modules/auth"
+)
+
+func TestTokenRoundTrip(t *testing.T) {
+	manager := NewTokenManager("secret")
+	token, err := manager.Generate("user_1", true, []string{"user:user_1", "admin"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	claims, err := manager.Parse(token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if claims.UserID != "user_1" || !claims.IsAdmin || len(claims.Channels) != 2 {
+		t.Fatalf("unexpected claims %+v", claims)
+	}
+}
+
+func TestHubPublishesToSubscribedChannels(t *testing.T) {
+	hub := NewHub()
+	events, cancel := hub.Subscribe([]string{"job:123"}, "")
+	defer cancel()
+
+	hub.Publish("job:123", "job.progress", gin.H{"status": "running"})
+
+	select {
+	case event := <-events:
+		if event.Channel != "job:123" || event.Name != "job.progress" {
+			t.Fatalf("unexpected event %+v", event)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("expected event")
+	}
+}
+
+func TestFormatSSE(t *testing.T) {
+	payload := string(FormatSSE(Event{ID: "1", Channel: "admin", Name: "notice", Data: gin.H{"ok": true}}))
+	for _, expected := range []string{"id: 1", "event: notice", `"channel":"admin"`} {
+		if !strings.Contains(payload, expected) {
+			t.Fatalf("expected %q in SSE payload %q", expected, payload)
+		}
+	}
+}
+
+func TestTokenHandler(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	handler := NewHandler(NewHub(), NewTokenManager("secret"))
+	protected := router.Group("/api/realtime")
+	protected.Use(func(ctx *gin.Context) {
+		ctx.Set(middleware.UserContextKey, &auth.User{ID: "user_1", IsAdmin: true})
+		ctx.Next()
+	})
+	RegisterRoutes(router.Group("/api/realtime"), protected, handler)
+
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/api/realtime/token", nil))
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected status 200, got %d: %s", response.Code, response.Body.String())
+	}
+	if !strings.Contains(response.Body.String(), "auth_token") || !strings.Contains(response.Body.String(), "admin") {
+		t.Fatalf("expected token response, got %s", response.Body.String())
+	}
+}

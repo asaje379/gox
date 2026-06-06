@@ -53,6 +53,8 @@ func TestGenerateAppCreatesExpectedStructure(t *testing.T) {
 		"internal/modules/rbac/service.go",
 		"internal/queue/queue.go",
 		"internal/queue/repository.go",
+		"internal/realtime/hub.go",
+		"internal/realtime/token.go",
 		"internal/shared/list_query.go",
 		"internal/shared/response.go",
 		"deployments/Dockerfile",
