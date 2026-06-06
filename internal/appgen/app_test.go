@@ -27,6 +27,7 @@ func TestGenerateAppCreatesExpectedStructure(t *testing.T) {
 		"internal/config/config.go",
 		"internal/database/db.go",
 		"internal/database/migrate.go",
+		"internal/docs/docs.go",
 		"internal/health/checks.go",
 		"internal/health/handler.go",
 		"internal/health/registry.go",

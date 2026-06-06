@@ -17,6 +17,9 @@ type Config struct {
 	GlobalRateLimitPerMinute int
 	LoginRateLimitPerMinute  int
 	OTPRateLimitPerMinute    int
+	SwaggerEnabled           bool
+	SwaggerUsername          string
+	SwaggerPassword          string
 }
 
 func Load() Config {
@@ -31,6 +34,9 @@ func Load() Config {
 		GlobalRateLimitPerMinute: envInt("RATE_LIMIT_GLOBAL_PER_MINUTE", 120),
 		LoginRateLimitPerMinute:  envInt("RATE_LIMIT_LOGIN_PER_MINUTE", 10),
 		OTPRateLimitPerMinute:    envInt("RATE_LIMIT_OTP_PER_MINUTE", 5),
+		SwaggerEnabled:           envBool("SWAGGER_ENABLED", true),
+		SwaggerUsername:          env("SWAGGER_USERNAME", "admin"),
+		SwaggerPassword:          env("SWAGGER_PASSWORD", "admin"),
 	}
 }
 
@@ -48,6 +54,14 @@ func envInt(key string, fallback int) int {
 		return fallback
 	}
 	return value
+}
+
+func envBool(key string, fallback bool) bool {
+	value := strings.ToLower(strings.TrimSpace(env(key, "")))
+	if value == "" {
+		return fallback
+	}
+	return value == "true" || value == "1" || value == "yes"
 }
 
 func splitCSV(value string) []string {

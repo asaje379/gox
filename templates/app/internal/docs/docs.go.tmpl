@@ -1,0 +1,125 @@
+package docs
+
+import (
+	"crypto/subtle"
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+)
+
+type Config struct {
+	AppName  string
+	Username string
+	Password string
+}
+
+func RegisterRoutes(router *gin.Engine, cfg Config) {
+	group := router.Group("/docs")
+	group.Use(basicAuth(cfg.Username, cfg.Password))
+	group.GET("", swaggerHTML)
+	group.GET("/", swaggerHTML)
+	group.GET("/openapi.json", openAPI(cfg.AppName))
+}
+
+func basicAuth(username, password string) gin.HandlerFunc {
+	return func(ctx *gin.Context) {
+		givenUsername, givenPassword, ok := ctx.Request.BasicAuth()
+		usernameOK := subtle.ConstantTimeCompare([]byte(givenUsername), []byte(username)) == 1
+		passwordOK := subtle.ConstantTimeCompare([]byte(givenPassword), []byte(password)) == 1
+		if !ok || !usernameOK || !passwordOK {
+			ctx.Header("WWW-Authenticate", `Basic realm="GoAdminX docs"`)
+			ctx.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "documentation authentication required"})
+			return
+		}
+		ctx.Next()
+	}
+}
+
+func swaggerHTML(ctx *gin.Context) {
+	ctx.Header("Content-Type", "text/html; charset=utf-8")
+	ctx.String(http.StatusOK, `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>GoAdminX API Docs</title>
+  <link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5/swagger-ui.css">
+</head>
+<body>
+  <div id="swagger-ui"></div>
+  <script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
+  <script>
+    SwaggerUIBundle({ url: "/docs/openapi.json", dom_id: "#swagger-ui" });
+  </script>
+</body>
+</html>`)
+}
+
+func openAPI(appName string) gin.HandlerFunc {
+	return func(ctx *gin.Context) {
+		ctx.JSON(http.StatusOK, gin.H{
+			"openapi": "3.0.3",
+			"info": gin.H{
+				"title":   appName + " API",
+				"version": "0.1.0",
+			},
+			"paths": gin.H{
+				"/api/auth/register": authPath("Register a user"),
+				"/api/auth/login": authPath("Login with email and password"),
+				"/api/auth/refresh": authPath("Refresh an access token"),
+				"/api/auth/logout": authPath("Revoke a refresh token"),
+				"/api/auth/forgot-password": authPath("Request a password reset token"),
+				"/api/auth/reset-password": authPath("Reset a password"),
+				"/api/auth/verify-email": authPath("Verify an email address"),
+				"/api/auth/me": gin.H{
+					"get": gin.H{
+						"summary": "Return the authenticated user",
+						"tags": []string{"Auth"},
+					},
+				},
+				"/api/{resource}": gin.H{
+					"get": crudOperation("List generated resources"),
+					"post": crudOperation("Create a generated resource"),
+				},
+				"/api/{resource}/{id}": gin.H{
+					"get": crudOperation("Get a generated resource"),
+					"put": crudOperation("Replace a generated resource"),
+					"patch": crudOperation("Update a generated resource"),
+					"delete": crudOperation("Delete a generated resource"),
+				},
+			},
+			"components": gin.H{
+				"securitySchemes": gin.H{
+					"bearerAuth": gin.H{
+						"type": "http",
+						"scheme": "bearer",
+						"bearerFormat": "JWT",
+					},
+				},
+			},
+		})
+	}
+}
+
+func authPath(summary string) gin.H {
+	return gin.H{
+		"post": gin.H{
+			"summary": summary,
+			"tags": []string{"Auth"},
+		},
+	}
+}
+
+func crudOperation(summary string) gin.H {
+	security := []gin.H{
+		{"bearerAuth": []string{}},
+	}
+	return gin.H{
+		"summary": summary,
+		"tags": []string{"Generated CRUD"},
+		"parameters": []gin.H{
+			{"name": "resource", "in": "path", "required": true, "schema": gin.H{"type": "string"}},
+			{"name": "id", "in": "path", "required": false, "schema": gin.H{"type": "string"}},
+		},
+		"security": security,
+	}
+}

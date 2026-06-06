@@ -53,7 +53,7 @@ Convention de statut:
 - [x] Phase 3 - Authentification.
 - [x] Phase 4 - RBAC et permissions.
 - [x] Phase 5 - Securite de base.
-- [ ] Phase 6 - Swagger protege.
+- [x] Phase 6 - Swagger protege.
 - [ ] Phase 7 - Generateur model et CRUD.
 - [ ] Phase 8 - Admin HTMX minimal.
 - [ ] Phase 9 - Worker et jobs async.
@@ -305,28 +305,37 @@ Validation de fin de phase:
 
 ## Phase 6 - Swagger protege
 
+Statut: [x] termine et valide
+
 Priorite: haute
 
 Objectif: fournir une documentation API utilisable et protegee.
 
 Livrables:
 
-- Route `/docs`.
-- Basic Auth configurable.
-- Activation/desactivation par variable d'environnement.
-- Annotations generees pour auth et CRUD.
+- [x] Route `/docs`.
+- [x] Basic Auth configurable.
+- [x] Activation/desactivation par variable d'environnement.
+- [x] Annotations generees pour auth et CRUD.
 
 Taches:
 
-- [ ] Choisir l'outil Swagger Go.
-- [ ] Ajouter template et config.
-- [ ] Proteger `/docs`.
-- [ ] Generer les annotations dans les handlers CRUD.
+- [x] Choisir l'outil Swagger Go.
+- [x] Ajouter template et config.
+- [x] Proteger `/docs`.
+- [x] Generer les annotations dans les handlers CRUD.
 
 Critere d'acceptation:
 
-- `/docs` est inaccessible sans Basic Auth si active.
-- Les endpoints auth et CRUD apparaissent dans Swagger.
+- [x] `/docs` est inaccessible sans Basic Auth si active.
+- [x] Les endpoints auth et CRUD apparaissent dans Swagger.
+
+Validation de fin de phase:
+
+- [x] Roadmap mise a jour.
+- [x] Tests ecrits ou ajustes.
+- [x] Tests executes.
+- [x] Commit cree.
 
 ## Phase 7 - Generateur model et CRUD
 

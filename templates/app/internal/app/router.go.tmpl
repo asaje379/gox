@@ -8,6 +8,7 @@ import (
 	"gorm.io/gorm"
 
 	"{{ .ModulePath }}/internal/config"
+	"{{ .ModulePath }}/internal/docs"
 	"{{ .ModulePath }}/internal/health"
 	"{{ .ModulePath }}/internal/middleware"
 	"{{ .ModulePath }}/internal/modules/auth"
@@ -52,6 +53,13 @@ func NewRouter(db *gorm.DB, logger *slog.Logger, cfg config.Config) *gin.Engine 
 	router.GET("/healthz", healthHandler.Healthz)
 	router.GET("/readyz", healthHandler.Readyz)
 	router.GET("/admin/system/health", healthHandler.Readyz)
+	if cfg.SwaggerEnabled {
+		docs.RegisterRoutes(router, docs.Config{
+			AppName:  "{{ .AppName }}",
+			Username: cfg.SwaggerUsername,
+			Password: cfg.SwaggerPassword,
+		})
+	}
 
 	var authRepository auth.Repository = auth.NewMemoryRepository()
 	if db != nil {
