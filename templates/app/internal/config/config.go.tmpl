@@ -1,0 +1,25 @@
+package config
+
+import "os"
+
+type Config struct {
+	AppEnv      string
+	AppAddr     string
+	DatabaseURL string
+}
+
+func Load() Config {
+	return Config{
+		AppEnv:      env("APP_ENV", "local"),
+		AppAddr:     env("APP_ADDR", ":8080"),
+		DatabaseURL: env("DATABASE_URL", "postgres://gox:gox@localhost:5432/{{ .AppName }}?sslmode=disable"),
+	}
+}
+
+func env(key, fallback string) string {
+	value := os.Getenv(key)
+	if value == "" {
+		return fallback
+	}
+	return value
+}

@@ -48,7 +48,7 @@ Convention de statut:
 ## Tableau de suivi des phases
 
 - [x] Phase 0 - Fondations du repo.
-- [ ] Phase 1 - `create app` minimal compilable.
+- [x] Phase 1 - `create app` minimal compilable.
 - [ ] Phase 2 - Health checks et readiness.
 - [ ] Phase 3 - Authentification.
 - [ ] Phase 4 - RBAC et permissions.
@@ -107,7 +107,7 @@ Validation de fin de phase:
 
 ## Phase 1 - `create app` minimal compilable
 
-Statut: [ ] pas commence
+Statut: [x] termine et valide
 
 Priorite: haute
 
@@ -115,32 +115,41 @@ Objectif: generer une application Gin/GORM/PostgreSQL minimale mais propre.
 
 Livrables:
 
-- Commande `gox create app <name>`.
-- Projet genere avec `cmd/server/main.go`.
-- Configuration `.env.example`.
-- Connexion PostgreSQL via GORM.
-- Router Gin.
-- Middleware request ID.
-- Structured logging minimal.
-- Dockerfile et `docker-compose.yml`.
-- Makefile du projet genere.
+- [x] Commande `gox create app <name>`.
+- [x] Projet genere avec `cmd/server/main.go`.
+- [x] Configuration `.env.example`.
+- [x] Connexion PostgreSQL via GORM.
+- [x] Router Gin.
+- [x] Middleware request ID.
+- [x] Structured logging minimal.
+- [x] Dockerfile et `docker-compose.yml`.
+- [x] Makefile du projet genere.
 
 Taches:
 
-- [ ] Definir les options de `create app`: `--db`, `--orm`, `--web`, `--module`.
-- [ ] Rendre le template projet depuis `templates/app`.
-- [ ] Generer `go.mod` avec le module cible.
-- [ ] Ajouter bootstrap config, database et router.
-- [ ] Ajouter `docker-compose.yml` avec PostgreSQL.
-- [ ] Ajouter tests de generation sur arborescence attendue.
+- [x] Definir les options de `create app`: `--db`, `--orm`, `--web`, `--module`.
+- [x] Rendre le template projet depuis `templates/app`.
+- [x] Generer `go.mod` avec le module cible.
+- [x] Ajouter bootstrap config, database et router.
+- [x] Ajouter `docker-compose.yml` avec PostgreSQL.
+- [x] Ajouter tests de generation sur arborescence attendue.
 
 Critere d'acceptation:
 
-- `gox create app testapp` cree un dossier complet.
-- `go test ./...` passe dans le projet genere.
-- `go run ./cmd/server` demarre si PostgreSQL est disponible.
+- [x] `gox create app testapp` cree un dossier complet.
+- [x] `go test ./...` passe dans le projet genere.
+- [ ] `go run ./cmd/server` demarre si PostgreSQL est disponible.
+
+Validation de fin de phase:
+
+- [x] Roadmap mise a jour.
+- [x] Tests ecrits ou ajustes.
+- [x] Tests executes.
+- [x] Commit cree.
 
 ## Phase 2 - Health checks et readiness
+
+Statut: [ ] pas commence
 
 Priorite: haute
 

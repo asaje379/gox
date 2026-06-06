@@ -1,0 +1,73 @@
+package appgen
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestGenerateAppCreatesExpectedStructure(t *testing.T) {
+	result, err := GenerateApp(Options{
+		Name:       "billing",
+		ModulePath: "example.com/billing",
+		OutputDir:  t.TempDir(),
+		DB:         "postgres",
+		ORM:        "gorm",
+		Web:        "gin",
+	})
+	if err != nil {
+		t.Fatalf("GenerateApp returned error: %v", err)
+	}
+
+	for _, path := range []string{
+		"go.mod",
+		"cmd/server/main.go",
+		"internal/app/router.go",
+		"internal/config/config.go",
+		"internal/database/db.go",
+		"internal/middleware/request_id.go",
+		"deployments/Dockerfile",
+		"deployments/docker-compose.yml",
+		".env.example",
+		"Makefile",
+		"README.md",
+	} {
+		if _, err := os.Stat(filepath.Join(result.AppDir, path)); err != nil {
+			t.Fatalf("expected generated file %s: %v", path, err)
+		}
+	}
+
+	goMod, err := os.ReadFile(filepath.Join(result.AppDir, "go.mod"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(goMod), "module example.com/billing") {
+		t.Fatalf("generated go.mod did not contain module path:\n%s", string(goMod))
+	}
+}
+
+func TestGenerateAppRejectsExistingDestination(t *testing.T) {
+	outputDir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(outputDir, "billing"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := GenerateApp(Options{Name: "billing", OutputDir: outputDir})
+	if err == nil {
+		t.Fatal("expected existing destination to return an error")
+	}
+}
+
+func TestGenerateAppRejectsUnsupportedStack(t *testing.T) {
+	_, err := GenerateApp(Options{
+		Name:      "billing",
+		OutputDir: t.TempDir(),
+		DB:        "sqlite",
+		ORM:       "gorm",
+		Web:       "gin",
+	})
+	if err == nil {
+		t.Fatal("expected unsupported database to return an error")
+	}
+}

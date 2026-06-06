@@ -1,0 +1,29 @@
+package main
+
+import (
+	"log/slog"
+	"os"
+
+	"{{ .ModulePath }}/internal/app"
+	"{{ .ModulePath }}/internal/config"
+	"{{ .ModulePath }}/internal/database"
+)
+
+func main() {
+	cfg := config.Load()
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+
+	db, err := database.Connect(cfg)
+	if err != nil {
+		logger.Error("database connection failed", "error", err)
+		os.Exit(1)
+	}
+
+	router := app.NewRouter(db, logger)
+	logger.Info("server listening", "addr", cfg.AppAddr)
+
+	if err := router.Run(cfg.AppAddr); err != nil {
+		logger.Error("server stopped", "error", err)
+		os.Exit(1)
+	}
+}

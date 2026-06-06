@@ -1,4 +1,4 @@
-module github.com/salemaffa/gox
+module github.com/asaje379/gox
 
 go 1.25.4
 

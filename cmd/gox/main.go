@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/salemaffa/gox/internal/cli"
+	"github.com/asaje379/gox/internal/cli"
 )
 
 func main() {

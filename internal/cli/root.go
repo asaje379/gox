@@ -38,6 +38,8 @@ func newCreateCommand() *cobra.Command {
 		},
 	}
 
+	cmd.AddCommand(newCreateAppCommand())
+
 	return cmd
 }
 
