@@ -1,0 +1,626 @@
+# GoAdminX Roadmap
+
+Cette roadmap transforme le cahier des charges en plan d'implementation progressif. Le principe directeur est simple: livrer d'abord un generateur Go minimal, compilable et testable, puis ajouter les modules transverses sans creer deux moteurs differents entre la CLI, l'admin et le mode web.
+
+## Objectif produit
+
+GoAdminX doit devenir une CLI Go inspiree de `django-admin`, capable de generer une application backend complete avec Gin, GORM, PostgreSQL, auth, RBAC, admin HTMX, CRUD, securite de base, worker asynchrone, stockage centralise, realtime SSE, imports/exports, cache Redis et diagnostics.
+
+## Definition du MVP
+
+Le MVP est atteint quand un developpeur peut executer ce parcours de bout en bout:
+
+```sh
+gox create app sycorem-api --db postgres --orm gorm --web gin
+cd sycorem-api
+cp .env.example .env
+docker compose up -d
+gox create model Taxpayer name:string email:string phone:string
+gox create crud Taxpayer --admin --api --soft-delete
+gox migrate
+gox create admin-user
+gox serve
+```
+
+Le projet genere doit compiler, demarrer, exposer `/healthz`, `/readyz`, `/docs`, `/admin`, les routes auth, les routes CRUD generees et un worker minimal utilisable.
+
+## Protocole de suivi
+
+Chaque phase doit rester reprise proprement apres une pause ou un changement de contexte. Pour ca, la roadmap sert aussi de checklist de validation.
+
+Regles obligatoires a la fin de chaque phase:
+
+- [ ] Mettre a jour les cases de la phase dans cette roadmap.
+- [ ] Ecrire ou mettre a jour les tests correspondant au changement.
+- [ ] Executer les tests pertinents, au minimum `go test ./...` quand le module Go existe.
+- [ ] Corriger les echecs avant de terminer la phase.
+- [ ] Verifier `git status --short`.
+- [ ] Committer la phase avec un message clair.
+- [ ] Noter dans la reponse finale les tests executes et le hash du commit.
+
+Convention de statut:
+
+- `[ ]` pas commence.
+- `[~]` en cours.
+- `[x]` termine et valide.
+- `[!]` bloque, avec la raison notee dans la phase.
+
+## Tableau de suivi des phases
+
+- [x] Phase 0 - Fondations du repo.
+- [ ] Phase 1 - `create app` minimal compilable.
+- [ ] Phase 2 - Health checks et readiness.
+- [ ] Phase 3 - Authentification.
+- [ ] Phase 4 - RBAC et permissions.
+- [ ] Phase 5 - Securite de base.
+- [ ] Phase 6 - Swagger protege.
+- [ ] Phase 7 - Generateur model et CRUD.
+- [ ] Phase 8 - Admin HTMX minimal.
+- [ ] Phase 9 - Worker et jobs async.
+- [ ] Phase 10 - Module fichiers centralise.
+- [ ] Phase 11 - Realtime SSE.
+- [ ] Phase 12 - Imports CSV/Excel.
+- [ ] Phase 13 - Exports CSV/Excel/PDF.
+- [ ] Phase 14 - Cache Redis.
+- [ ] Phase 15 - Retention et nettoyage.
+- [ ] Phase 16 - `doctor` assiste par IA.
+- [ ] Phase 17 - CLI en mode web.
+
+## Phase 0 - Fondations du repo
+
+Statut: [x] termine et valide
+
+Priorite: haute
+
+Objectif: poser un socle de developpement propre pour la CLI elle-meme.
+
+Livrables:
+
+- [x] Module Go racine `gox`.
+- [x] Structure interne de la CLI avec Cobra.
+- [x] Commande racine `gox`.
+- [x] Pipeline local minimal: format, test, lint basique si disponible.
+- [x] Documentation initiale: `README.md`, `FRAMEWORK.README.md`, `AGENTS.md`.
+- [x] Convention de templates pour les projets generes.
+
+Taches:
+
+- [x] Initialiser `go.mod`.
+- [x] Ajouter Cobra et organiser `cmd/gox`.
+- [x] Creer `internal/cli` pour les commandes.
+- [x] Creer `internal/generator` pour le rendu de templates.
+- [x] Creer `templates/app` pour le squelette d'application.
+- [x] Ajouter tests unitaires du moteur de generation.
+
+Critere d'acceptation:
+
+- [x] `go test ./...` passe.
+- [x] `go run ./cmd/gox --help` affiche l'aide.
+- [x] Le repo contient une documentation courte expliquant l'architecture du generateur.
+
+Validation de fin de phase:
+
+- [x] Roadmap mise a jour.
+- [x] Tests ecrits ou ajustes.
+- [x] Tests executes.
+- [x] Commit cree.
+
+## Phase 1 - `create app` minimal compilable
+
+Statut: [ ] pas commence
+
+Priorite: haute
+
+Objectif: generer une application Gin/GORM/PostgreSQL minimale mais propre.
+
+Livrables:
+
+- Commande `gox create app <name>`.
+- Projet genere avec `cmd/server/main.go`.
+- Configuration `.env.example`.
+- Connexion PostgreSQL via GORM.
+- Router Gin.
+- Middleware request ID.
+- Structured logging minimal.
+- Dockerfile et `docker-compose.yml`.
+- Makefile du projet genere.
+
+Taches:
+
+- [ ] Definir les options de `create app`: `--db`, `--orm`, `--web`, `--module`.
+- [ ] Rendre le template projet depuis `templates/app`.
+- [ ] Generer `go.mod` avec le module cible.
+- [ ] Ajouter bootstrap config, database et router.
+- [ ] Ajouter `docker-compose.yml` avec PostgreSQL.
+- [ ] Ajouter tests de generation sur arborescence attendue.
+
+Critere d'acceptation:
+
+- `gox create app testapp` cree un dossier complet.
+- `go test ./...` passe dans le projet genere.
+- `go run ./cmd/server` demarre si PostgreSQL est disponible.
+
+## Phase 2 - Health checks et readiness
+
+Priorite: haute
+
+Objectif: rendre l'application generee observable des le debut.
+
+Livrables:
+
+- Routes `GET /healthz` et `GET /readyz`.
+- Commande `gox health`.
+- Option `gox health --wait --timeout 60s --json`.
+- Checks PostgreSQL et Redis conditionnel.
+- Route admin future `GET /admin/system/health` reservee.
+
+Taches:
+
+- [ ] Ajouter module `internal/health` dans le projet genere.
+- [ ] Ajouter registry de checks.
+- [ ] Implementer check serveur et check PostgreSQL.
+- [ ] Ajouter client health dans la CLI.
+- [ ] Standardiser les codes de sortie pour CI/CD.
+
+Critere d'acceptation:
+
+- `/healthz` repond meme si les dependances externes sont indisponibles.
+- `/readyz` retourne non pret si PostgreSQL est indisponible.
+- `gox health --wait` attend correctement les dependances.
+
+## Phase 3 - Authentification
+
+Priorite: haute
+
+Objectif: fournir une auth prete a l'emploi dans chaque app generee.
+
+Livrables:
+
+- Module `internal/modules/auth`.
+- Modele user minimal.
+- Inscription.
+- Login email/mot de passe.
+- JWT access token.
+- Refresh token.
+- Logout par revocation.
+- Mot de passe oublie.
+- Reset password.
+- Verification email.
+- Commande `gox create admin-user`.
+
+Taches:
+
+- [ ] Ajouter tables `users`, `refresh_tokens`, `password_resets`, `email_verifications`.
+- [ ] Ajouter helpers JWT.
+- [ ] Ajouter hash password bcrypt ou argon2id.
+- [ ] Ajouter handlers auth.
+- [ ] Ajouter middleware auth.
+- [ ] Ajouter tests handlers et services.
+
+Critere d'acceptation:
+
+- Un utilisateur peut s'inscrire, se connecter, rafraichir son token et se deconnecter.
+- Un super utilisateur peut etre cree via CLI.
+
+## Phase 4 - RBAC et permissions
+
+Priorite: haute
+
+Objectif: fournir une autorisation inspiree de Django.
+
+Livrables:
+
+- Modules `users`, `groups`, `permissions`.
+- Tables user-group et group-permission.
+- Middleware `RequirePermission`.
+- Middleware `RequireGroup`.
+- Permissions CRUD generees par ressource.
+
+Taches:
+
+- [ ] Ajouter modeles systeme.
+- [ ] Ajouter seed permissions de base.
+- [ ] Ajouter services de resolution permissions utilisateur.
+- [ ] Ajouter middlewares.
+- [ ] Ajouter tests de permissions.
+
+Critere d'acceptation:
+
+- Un utilisateur sans permission ne peut pas acceder a une route protegee.
+- Les permissions generees suivent le format `resource.action`.
+
+## Phase 5 - Securite de base
+
+Priorite: haute
+
+Objectif: activer des defaults raisonnables sans compliquer le developpement local.
+
+Livrables:
+
+- Security headers type Helmet.
+- CORS configurable.
+- Rate limiting global.
+- Rate limiting login.
+- Rate limiting OTP.
+- Request ID.
+- Recovery avec masquage des erreurs en production.
+- Table `error_logs` pour erreurs 500 et panic.
+
+Taches:
+
+- [ ] Ajouter middlewares `security_headers`, `cors`, `rate_limit`, `recovery`.
+- [ ] Ajouter configuration env.
+- [ ] Ajouter module `error_logs`.
+- [ ] Capturer stack trace, route, methode, request ID et user si disponible.
+- [ ] Masquer headers et payloads sensibles.
+
+Critere d'acceptation:
+
+- Une panic retourne une erreur propre au client.
+- L'erreur est persistee dans `error_logs`.
+- Les headers de securite attendus sont presents.
+
+## Phase 6 - Swagger protege
+
+Priorite: haute
+
+Objectif: fournir une documentation API utilisable et protegee.
+
+Livrables:
+
+- Route `/docs`.
+- Basic Auth configurable.
+- Activation/desactivation par variable d'environnement.
+- Annotations generees pour auth et CRUD.
+
+Taches:
+
+- [ ] Choisir l'outil Swagger Go.
+- [ ] Ajouter template et config.
+- [ ] Proteger `/docs`.
+- [ ] Generer les annotations dans les handlers CRUD.
+
+Critere d'acceptation:
+
+- `/docs` est inaccessible sans Basic Auth si active.
+- Les endpoints auth et CRUD apparaissent dans Swagger.
+
+## Phase 7 - Generateur model et CRUD
+
+Priorite: haute
+
+Objectif: generer les modules metier a partir d'une commande simple.
+
+Livrables:
+
+- `gox create model Product name:string price:float`.
+- `gox create crud Product --admin --api --soft-delete`.
+- Module genere avec `model.go`, `dto.go`, `repository.go`, `service.go`, `handler.go`, `routes.go`, `permissions.go`, `admin.go`, tests.
+- Endpoints REST complets.
+- Soft delete, restore et force delete optionnels.
+- Pagination, recherche, tri et `page=0`.
+
+Taches:
+
+- [ ] Definir parser de champs CLI.
+- [ ] Mapper types CLI vers types Go/GORM.
+- [ ] Generer modele GORM.
+- [ ] Generer repository/service/handler.
+- [ ] Ajouter registration routes.
+- [ ] Ajouter migration ou auto-migration.
+- [ ] Ajouter tests de generation et tests projet genere.
+
+Critere d'acceptation:
+
+- Le CRUD genere compile.
+- Les endpoints REST fonctionnent.
+- Les permissions CRUD sont creees.
+- Les listes suivent le format standard `data` + `meta`.
+
+## Phase 8 - Admin HTMX minimal
+
+Priorite: haute
+
+Objectif: livrer un backoffice utilisable sur `/admin`.
+
+Livrables:
+
+- Login admin.
+- Dashboard.
+- Sidebar des modeles administrables.
+- Users, groups, permissions.
+- Liste, recherche, pagination, create, edit, delete.
+- Vue des erreurs 500.
+
+Taches:
+
+- [ ] Ajouter templates Go/HTMX.
+- [ ] Ajouter session ou auth admin.
+- [ ] Ajouter registry des modeles administrables.
+- [ ] Generer `admin.go` pour chaque CRUD.
+- [ ] Ajouter routes admin minimales.
+
+Critere d'acceptation:
+
+- `/admin` affiche dashboard + users + groups + permissions.
+- Un CRUD genere apparait dans l'admin.
+- Une ressource peut etre creee, modifiee et supprimee depuis l'admin.
+
+## Phase 9 - Worker et jobs async
+
+Priorite: haute
+
+Objectif: eviter les requetes HTTP bloquantes pour les traitements longs.
+
+Livrables:
+
+- Redis broker V1.
+- Fallback PostgreSQL documente.
+- Table `jobs`.
+- `gox worker`.
+- `gox create task SendWelcomeEmail`.
+- Retry/backoff.
+- Dashboard admin jobs.
+
+Taches:
+
+- [ ] Ajouter `internal/queue`.
+- [ ] Ajouter broker Redis.
+- [ ] Ajouter worker process `cmd/worker/main.go`.
+- [ ] Ajouter registry de jobs.
+- [ ] Generer task avec payload et handler.
+- [ ] Persister statuts et logs.
+
+Critere d'acceptation:
+
+- Une task generee peut etre publiee, consommee et suivie en DB.
+- Le worker peut etre lance separement.
+
+## Phase 10 - Module fichiers centralise
+
+Priorite: haute
+
+Objectif: interdire la dispersion des uploads et downloads.
+
+Livrables:
+
+- `internal/modules/files`.
+- Drivers `disk-storage` et `s3-storage`.
+- Interface `Put`, `Get`, `Delete`, `Exists`, `TemporaryURL`.
+- Table `files`.
+- Validation taille, extension, mime type, visibilite.
+
+Taches:
+
+- [ ] Ajouter modele `files`.
+- [ ] Ajouter driver disk.
+- [ ] Ajouter interface s3 et implementation.
+- [ ] Ajouter handlers upload/download.
+- [ ] Ajouter integration avec jobs, imports et exports.
+
+Critere d'acceptation:
+
+- Un fichier peut etre uploade, trace en DB, relu et supprime via le module unique.
+
+## Phase 11 - Realtime SSE
+
+Priorite: haute
+
+Objectif: fournir une route unique pour notifications et progression.
+
+Livrables:
+
+- `GET /api/realtime/events?auth_token=...`.
+- Token court genere depuis route protegee.
+- Canaux `user:{id}`, `job:{id}`, `admin`.
+- Heartbeat.
+- Support `Last-Event-ID` lorsque possible.
+
+Taches:
+
+- [ ] Ajouter module `realtime`.
+- [ ] Ajouter generation token court.
+- [ ] Ajouter hub SSE mono-instance.
+- [ ] Ajouter option Redis Pub/Sub pour scale horizontal.
+- [ ] Brancher progression jobs.
+
+Critere d'acceptation:
+
+- Une progression de job peut etre diffusee via SSE.
+
+## Phase 12 - Imports CSV/Excel
+
+Priorite: moyenne
+
+Objectif: standardiser les imports volumineux en deux temps.
+
+Livrables:
+
+- `gox create importer Products --source csv,excel`.
+- Upload via module fichiers.
+- Parsing async worker.
+- Table temporaire.
+- Preview et validation.
+- Progression SSE.
+
+Taches:
+
+- [ ] Ajouter modeles imports.
+- [ ] Ajouter parser CSV.
+- [ ] Ajouter parser Excel.
+- [ ] Ajouter stockage temporaire.
+- [ ] Ajouter validation ligne par ligne.
+- [ ] Ajouter endpoints progress et confirmation.
+
+Critere d'acceptation:
+
+- Un import CSV peut etre uploade, parse, valide et confirme sans bloquer HTTP.
+
+## Phase 13 - Exports CSV/Excel/PDF
+
+Priorite: moyenne
+
+Objectif: generer des exports asynchrones et telechargeables.
+
+Livrables:
+
+- `gox create exporter Products --format csv,excel,pdf`.
+- Jobs export.
+- Stockage via module fichiers.
+- Lien temporaire.
+- Notification email optionnelle.
+
+Taches:
+
+- [ ] Ajouter modeles exports.
+- [ ] Ajouter generateur CSV.
+- [ ] Ajouter generateur Excel.
+- [ ] Ajouter generateur PDF.
+- [ ] Ajouter policies d'expiration.
+
+Critere d'acceptation:
+
+- Un export CSV peut etre demande, genere en worker et telecharge via lien securise.
+
+## Phase 14 - Cache Redis
+
+Priorite: moyenne
+
+Objectif: permettre le cache explicite des routes publiques ou peu changeantes.
+
+Livrables:
+
+- Module `cache`.
+- Helper `WithCache(ttl, keyBuilder)`.
+- Invalidation par tags.
+- Header `X-Cache: HIT/MISS`.
+
+Taches:
+
+- [ ] Ajouter client Redis cache.
+- [ ] Ajouter middleware/helper.
+- [ ] Ajouter strategie de tags.
+- [ ] Ajouter invalidation CRUD.
+
+Critere d'acceptation:
+
+- Une route eligible peut retourner un `HIT` puis etre invalidee apres mutation.
+
+## Phase 15 - Retention et nettoyage
+
+Priorite: moyenne
+
+Objectif: supprimer proprement donnees temporaires, exports et logs expirables.
+
+Livrables:
+
+- Policies par type: uploads temporaires, imports, exports, jobs, audit logs.
+- Tache planifiee interne.
+- Marquage DB des fichiers supprimes.
+
+Taches:
+
+- [ ] Ajouter config retention.
+- [ ] Ajouter job de cleanup.
+- [ ] Ajouter suppression stockage + DB.
+- [ ] Ajouter logs admin.
+
+Critere d'acceptation:
+
+- Les fichiers expires sont supprimes du stockage et marques en DB.
+
+## Phase 16 - `doctor` assiste par IA
+
+Priorite: moyenne
+
+Objectif: diagnostiquer les projets generes selon les conventions du framework.
+
+Livrables:
+
+- `gox doctor`.
+- `gox doctor --scope auth|crud|admin|queue|storage|security`.
+- `gox doctor --from-errors`.
+- `gox doctor --fix` avec confirmation.
+- Prompts versionnes.
+
+Taches:
+
+- [ ] Ajouter checks structurels sans IA.
+- [ ] Ajouter collecte contexte projet.
+- [ ] Ajouter analyse des erreurs 500.
+- [ ] Ajouter prompts framework.
+- [ ] Ajouter mode rapport.
+- [ ] Ajouter mode fix encadre.
+
+Critere d'acceptation:
+
+- `gox doctor` produit un rapport utile sans modifier le projet.
+- `--fix` affiche un diff et demande confirmation avant ecriture.
+
+## Phase 17 - CLI en mode web
+
+Priorite: basse a moyenne
+
+Objectif: guider visuellement la construction et l'execution de commandes.
+
+Livrables:
+
+- `gox web`.
+- UI locale sur localhost.
+- Liste des commandes, arguments, options et defaults.
+- Generation de commande equivalente.
+- Execution avec logs streamés.
+- Confirmations pour commandes sensibles.
+
+Taches:
+
+- [ ] Ajouter schema declaratif des commandes CLI.
+- [ ] Generer formulaires depuis le schema.
+- [ ] Ajouter serveur local.
+- [ ] Streamer logs d'execution.
+- [ ] Ajouter confirmations destructives.
+
+Critere d'acceptation:
+
+- Une commande `create app` peut etre construite et executee depuis l'interface web locale.
+
+## Ordre de construction recommande
+
+- [ ] Phase 0 - Fondations du repo.
+- [ ] Phase 1 - `create app` minimal.
+- [ ] Phase 2 - Health checks.
+- [ ] Phase 3 - Authentification.
+- [ ] Phase 4 - RBAC.
+- [ ] Phase 5 - Securite de base.
+- [ ] Phase 6 - Swagger.
+- [ ] Phase 7 - Model et CRUD.
+- [ ] Phase 8 - Admin HTMX.
+- [ ] Phase 9 - Worker et jobs.
+- [ ] Phase 10 - Module fichiers.
+- [ ] Phase 11 - Realtime SSE.
+- [ ] Phase 16 - `doctor` diagnostic simple.
+- [ ] Phase 12 - Imports.
+- [ ] Phase 13 - Exports.
+- [ ] Phase 14 - Cache Redis.
+- [ ] Phase 15 - Retention.
+- [ ] Phase 17 - CLI web.
+
+## Risques principaux
+
+- Le perimetre est large: le MVP doit rester concentre sur une application generee compilable et extensible.
+- L'admin dynamique peut devenir complexe si les relations avancees sont incluses trop tot.
+- Les migrations doivent etre clarifiees avant de multiplier les modules generes.
+- `page=0` doit etre limite ou reserve aux exports pour eviter les abus sur gros volumes.
+- Le mode web doit rester un wrapper local de la CLI, pas un moteur parallele.
+- `doctor --fix` doit rester encadre par confirmation et diff lisible.
+
+## Prochaine etape technique
+
+La prochaine implementation concrete est la Phase 0:
+
+- Initialiser le module Go.
+- Ajouter Cobra.
+- Creer `cmd/gox/main.go`.
+- Ajouter une commande racine avec `--help`.
+- Poser `internal/generator`.
+- Ajouter les premiers tests.
