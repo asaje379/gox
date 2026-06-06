@@ -2,6 +2,7 @@ package rbac
 
 import (
 	"context"
+	"sort"
 	"strings"
 	"sync"
 
@@ -10,6 +11,8 @@ import (
 
 type Repository interface {
 	SeedDefaults(context.Context) error
+	ListGroups(context.Context) ([]Group, error)
+	ListPermissions(context.Context) ([]Permission, error)
 	CreateGroup(context.Context, Group) error
 	CreatePermission(context.Context, Permission) error
 	AddUserToGroup(context.Context, string, string) error
@@ -34,7 +37,33 @@ func (r *GormRepository) SeedDefaults(ctx context.Context) error {
 	if err := r.CreateGroup(ctx, Group{ID: "admins", Name: "admins", Description: "Administrators"}); err != nil {
 		return err
 	}
-	return r.CreatePermission(ctx, Permission{ID: "admin.access", Code: "admin.access", Description: "Access admin area"})
+	permissions := []Permission{
+		{ID: "admin.access", Code: "admin.access", Description: "Access admin area"},
+		{ID: "users.read", Code: "users.read", Description: "View users in admin"},
+		{ID: "groups.read", Code: "groups.read", Description: "View groups in admin"},
+		{ID: "permissions.read", Code: "permissions.read", Description: "View permissions in admin"},
+	}
+	for _, permission := range permissions {
+		if err := r.CreatePermission(ctx, permission); err != nil {
+			return err
+		}
+		if err := r.AddPermissionToGroup(ctx, "admins", permission.ID); err != nil {
+			return err
+		}
+	}
+	return r.db.WithContext(ctx).Exec(`INSERT INTO user_groups (user_id, group_id, created_at) SELECT id, 'admins', NOW() FROM users WHERE is_admin = true ON CONFLICT DO NOTHING`).Error
+}
+
+func (r *GormRepository) ListGroups(ctx context.Context) ([]Group, error) {
+	var groups []Group
+	err := r.db.WithContext(ctx).Order("name asc").Find(&groups).Error
+	return groups, err
+}
+
+func (r *GormRepository) ListPermissions(ctx context.Context) ([]Permission, error) {
+	var permissions []Permission
+	err := r.db.WithContext(ctx).Order("code asc").Find(&permissions).Error
+	return permissions, err
 }
 
 func (r *GormRepository) CreateGroup(ctx context.Context, group Group) error {
@@ -91,7 +120,49 @@ func (r *MemoryRepository) SeedDefaults(ctx context.Context) error {
 	if err := r.CreateGroup(ctx, Group{ID: "admins", Name: "admins", Description: "Administrators"}); err != nil {
 		return err
 	}
-	return r.CreatePermission(ctx, Permission{ID: "admin.access", Code: "admin.access", Description: "Access admin area"})
+	permissions := []Permission{
+		{ID: "admin.access", Code: "admin.access", Description: "Access admin area"},
+		{ID: "users.read", Code: "users.read", Description: "View users in admin"},
+		{ID: "groups.read", Code: "groups.read", Description: "View groups in admin"},
+		{ID: "permissions.read", Code: "permissions.read", Description: "View permissions in admin"},
+	}
+	for _, permission := range permissions {
+		if err := r.CreatePermission(ctx, permission); err != nil {
+			return err
+		}
+		if err := r.AddPermissionToGroup(ctx, "admins", permission.ID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (r *MemoryRepository) ListGroups(_ context.Context) ([]Group, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
+	groups := make([]Group, 0, len(r.groups))
+	for _, group := range r.groups {
+		groups = append(groups, group)
+	}
+	sort.SliceStable(groups, func(i, j int) bool {
+		return groups[i].Name < groups[j].Name
+	})
+	return groups, nil
+}
+
+func (r *MemoryRepository) ListPermissions(_ context.Context) ([]Permission, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
+	permissions := make([]Permission, 0, len(r.permissions))
+	for _, permission := range r.permissions {
+		permissions = append(permissions, permission)
+	}
+	sort.SliceStable(permissions, func(i, j int) bool {
+		return permissions[i].Code < permissions[j].Code
+	})
+	return permissions, nil
 }
 
 func (r *MemoryRepository) CreateGroup(_ context.Context, group Group) error {

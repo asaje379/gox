@@ -7,8 +7,8 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
-	"{{ .ModulePath }}/internal/config"
 	"{{ .ModulePath }}/internal/admin"
+	"{{ .ModulePath }}/internal/config"
 	"{{ .ModulePath }}/internal/docs"
 	"{{ .ModulePath }}/internal/health"
 	"{{ .ModulePath }}/internal/middleware"
@@ -100,7 +100,7 @@ func NewRouter(db *gorm.DB, logger *slog.Logger, cfg config.Config) *gin.Engine 
 
 	adminRegistry := admin.NewRegistry()
 	// goadminx:admin-resources
-	adminGroup := admin.RegisterRoutes(router, authService, adminRegistry)
+	adminGroup := admin.RegisterRoutes(router, authService, adminRegistry, admin.DataSources{Auth: authRepository, RBAC: rbacRepository})
 	// goadminx:register-routes
 	// goadminx:admin-routes
 	_ = rbacService

@@ -13,6 +13,7 @@ import (
 
 	"{{ .ModulePath }}/internal/config"
 	"{{ .ModulePath }}/internal/modules/auth"
+	"{{ .ModulePath }}/internal/modules/rbac"
 )
 
 func TestAdminRequiresLogin(t *testing.T) {
@@ -57,6 +58,48 @@ func TestAdminLoginAndDashboard(t *testing.T) {
 	}
 }
 
+func TestAdminUsersListShowsSuperAdmin(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router, _ := testAdminRouter(t)
+
+	loginResponse := loginAdminForTest(t, router)
+	usersRequest := httptest.NewRequest(http.MethodGet, "/admin/users", nil)
+	for _, cookie := range loginResponse.Result().Cookies() {
+		usersRequest.AddCookie(cookie)
+	}
+	usersResponse := httptest.NewRecorder()
+	router.ServeHTTP(usersResponse, usersRequest)
+	if usersResponse.Code != http.StatusOK {
+		t.Fatalf("expected users status 200, got %d", usersResponse.Code)
+	}
+	body := usersResponse.Body.String()
+	if !strings.Contains(body, "admin@example.com") || !strings.Contains(body, "yes") {
+		t.Fatalf("expected admin user row:\n%s", body)
+	}
+}
+
+func TestAdminGroupsAndPermissionsShowDefaults(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router, _ := testAdminRouter(t)
+
+	loginResponse := loginAdminForTest(t, router)
+	for _, path := range []string{"/admin/groups", "/admin/permissions"} {
+		request := httptest.NewRequest(http.MethodGet, path, nil)
+		for _, cookie := range loginResponse.Result().Cookies() {
+			request.AddCookie(cookie)
+		}
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, request)
+		if response.Code != http.StatusOK {
+			t.Fatalf("expected %s status 200, got %d", path, response.Code)
+		}
+		body := response.Body.String()
+		if !strings.Contains(body, "admins") && !strings.Contains(body, "admin.access") {
+			t.Fatalf("expected seeded RBAC data on %s:\n%s", path, body)
+		}
+	}
+}
+
 func TestAdminLoginAllowsAdminAssetsWithCSP(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router, _ := testAdminRouter(t)
@@ -98,9 +141,22 @@ func TestAdminPreferencesSupportFrenchAndDarkTheme(t *testing.T) {
 	loginResponse := httptest.NewRecorder()
 	router.ServeHTTP(loginResponse, loginRequest)
 	body := loginResponse.Body.String()
-	if !strings.Contains(body, `lang="fr"`) || !strings.Contains(body, `data-theme="dark"`) || !strings.Contains(body, "Connexion") {
+	if !strings.Contains(body, `lang="fr"`) || !strings.Contains(body, `data-theme="dark"`) || !strings.Contains(body, `class="shell login-shell"`) || !strings.Contains(body, `class="prefs" hx-boost="false"`) || !strings.Contains(body, "Connexion") {
 		t.Fatalf("expected french dark login page:\n%s", body)
 	}
+}
+
+func loginAdminForTest(t *testing.T, router *gin.Engine) *httptest.ResponseRecorder {
+	t.Helper()
+	form := url.Values{"email": {"admin@example.com"}, "password": {"secret"}}
+	response := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodPost, "/admin/login", strings.NewReader(form.Encode()))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	router.ServeHTTP(response, request)
+	if response.Code != http.StatusFound {
+		t.Fatalf("expected login redirect, got %d", response.Code)
+	}
+	return response
 }
 
 func testAdminRouter(t *testing.T) (*gin.Engine, *auth.Service) {
@@ -112,6 +168,7 @@ func testAdminRouter(t *testing.T) (*gin.Engine, *auth.Service) {
 		t.Fatal(err)
 	}
 	if err := repository.CreateUser(context.Background(), &auth.User{
+		ID:           "admin-user",
 		Name:         "Admin",
 		Email:        "admin@example.com",
 		PasswordHash: hash,
@@ -121,11 +178,18 @@ func testAdminRouter(t *testing.T) (*gin.Engine, *auth.Service) {
 	}
 
 	service := auth.NewService(repository, config.Config{JWTSecret: "test-secret", AccessTTL: "15m", RefreshTTL: "1h"})
+	rbacRepository := rbac.NewMemoryRepository()
+	if err := rbacRepository.SeedDefaults(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := rbacRepository.AddUserToGroup(context.Background(), "admin-user", "admins"); err != nil {
+		t.Fatal(err)
+	}
 	router := gin.New()
 	router.Use(func(ctx *gin.Context) {
 		ctx.Set("logger", slog.Default())
 		ctx.Next()
 	})
-	RegisterRoutes(router, service, NewRegistry())
+	RegisterRoutes(router, service, NewRegistry(), DataSources{Auth: repository, RBAC: rbacRepository})
 	return router, service
 }
