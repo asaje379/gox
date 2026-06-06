@@ -1,0 +1,39 @@
+package rbac
+
+import "context"
+
+type Service struct {
+	repository Repository
+}
+
+func NewService(repository Repository) *Service {
+	return &Service{repository: repository}
+}
+
+func (s *Service) SeedDefaults(ctx context.Context) error {
+	return s.repository.SeedDefaults(ctx)
+}
+
+func (s *Service) CreateGroup(ctx context.Context, id, name, description string) error {
+	return s.repository.CreateGroup(ctx, Group{ID: id, Name: name, Description: description})
+}
+
+func (s *Service) CreatePermission(ctx context.Context, code, description string) error {
+	return s.repository.CreatePermission(ctx, Permission{ID: code, Code: code, Description: description})
+}
+
+func (s *Service) AddUserToGroup(ctx context.Context, userID, groupID string) error {
+	return s.repository.AddUserToGroup(ctx, userID, groupID)
+}
+
+func (s *Service) AddPermissionToGroup(ctx context.Context, groupID, permissionCode string) error {
+	return s.repository.AddPermissionToGroup(ctx, groupID, permissionCode)
+}
+
+func (s *Service) UserInGroup(ctx context.Context, userID, groupID string) (bool, error) {
+	return s.repository.UserInGroup(ctx, userID, groupID)
+}
+
+func (s *Service) UserHasPermission(ctx context.Context, userID, permissionCode string) (bool, error) {
+	return s.repository.UserHasPermission(ctx, userID, permissionCode)
+}

@@ -51,7 +51,7 @@ Convention de statut:
 - [x] Phase 1 - `create app` minimal compilable.
 - [x] Phase 2 - Health checks et readiness.
 - [x] Phase 3 - Authentification.
-- [ ] Phase 4 - RBAC et permissions.
+- [x] Phase 4 - RBAC et permissions.
 - [ ] Phase 5 - Securite de base.
 - [ ] Phase 6 - Swagger protege.
 - [ ] Phase 7 - Generateur model et CRUD.
@@ -229,30 +229,39 @@ Validation de fin de phase:
 
 ## Phase 4 - RBAC et permissions
 
+Statut: [x] termine et valide
+
 Priorite: haute
 
 Objectif: fournir une autorisation inspiree de Django.
 
 Livrables:
 
-- Modules `users`, `groups`, `permissions`.
-- Tables user-group et group-permission.
-- Middleware `RequirePermission`.
-- Middleware `RequireGroup`.
-- Permissions CRUD generees par ressource.
+- [x] Modules `users`, `groups`, `permissions`.
+- [x] Tables user-group et group-permission.
+- [x] Middleware `RequirePermission`.
+- [x] Middleware `RequireGroup`.
+- [x] Permissions CRUD generees par ressource.
 
 Taches:
 
-- [ ] Ajouter modeles systeme.
-- [ ] Ajouter seed permissions de base.
-- [ ] Ajouter services de resolution permissions utilisateur.
-- [ ] Ajouter middlewares.
-- [ ] Ajouter tests de permissions.
+- [x] Ajouter modeles systeme.
+- [x] Ajouter seed permissions de base.
+- [x] Ajouter services de resolution permissions utilisateur.
+- [x] Ajouter middlewares.
+- [x] Ajouter tests de permissions.
 
 Critere d'acceptation:
 
-- Un utilisateur sans permission ne peut pas acceder a une route protegee.
-- Les permissions generees suivent le format `resource.action`.
+- [x] Un utilisateur sans permission ne peut pas acceder a une route protegee.
+- [x] Les permissions generees suivent le format `resource.action`.
+
+Validation de fin de phase:
+
+- [x] Roadmap mise a jour.
+- [x] Tests ecrits ou ajustes.
+- [x] Tests executes.
+- [x] Commit cree.
 
 ## Phase 5 - Securite de base
 

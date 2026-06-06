@@ -1,0 +1,57 @@
+package middleware
+
+import (
+	"context"
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+)
+
+type RBACChecker interface {
+	UserHasPermission(context.Context, string, string) (bool, error)
+	UserInGroup(context.Context, string, string) (bool, error)
+}
+
+func RequirePermission(checker RBACChecker, permissionCode string) gin.HandlerFunc {
+	return func(ctx *gin.Context) {
+		user, ok := CurrentUser(ctx)
+		if !ok {
+			ctx.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "unauthenticated"})
+			return
+		}
+
+		allowed, err := checker.UserHasPermission(ctx.Request.Context(), user.ID, permissionCode)
+		if err != nil {
+			ctx.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "permission check failed"})
+			return
+		}
+		if !allowed {
+			ctx.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "permission denied"})
+			return
+		}
+
+		ctx.Next()
+	}
+}
+
+func RequireGroup(checker RBACChecker, groupID string) gin.HandlerFunc {
+	return func(ctx *gin.Context) {
+		user, ok := CurrentUser(ctx)
+		if !ok {
+			ctx.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "unauthenticated"})
+			return
+		}
+
+		allowed, err := checker.UserInGroup(ctx.Request.Context(), user.ID, groupID)
+		if err != nil {
+			ctx.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "group check failed"})
+			return
+		}
+		if !allowed {
+			ctx.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "group required"})
+			return
+		}
+
+		ctx.Next()
+	}
+}

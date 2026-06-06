@@ -11,6 +11,7 @@ import (
 	"{{ .ModulePath }}/internal/health"
 	"{{ .ModulePath }}/internal/middleware"
 	"{{ .ModulePath }}/internal/modules/auth"
+	"{{ .ModulePath }}/internal/modules/rbac"
 )
 
 func NewRouter(db *gorm.DB, logger *slog.Logger, cfg config.Config) *gin.Engine {
@@ -50,6 +51,12 @@ func NewRouter(db *gorm.DB, logger *slog.Logger, cfg config.Config) *gin.Engine 
 	authenticated := router.Group("/api")
 	authenticated.Use(middleware.Auth(authService))
 	authenticated.GET("/auth/me", authHandler.Me)
+
+	var rbacRepository rbac.Repository = rbac.NewMemoryRepository()
+	if db != nil {
+		rbacRepository = rbac.NewGormRepository(db)
+	}
+	_ = rbac.NewService(rbacRepository)
 
 	return router
 }

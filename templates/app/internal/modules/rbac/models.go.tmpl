@@ -1,0 +1,31 @@
+package rbac
+
+import "time"
+
+type Group struct {
+	ID          string    `json:"id" gorm:"primaryKey;size:64"`
+	Name        string    `json:"name" gorm:"uniqueIndex;not null"`
+	Description string    `json:"description"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+type Permission struct {
+	ID          string    `json:"id" gorm:"primaryKey;size:96"`
+	Code        string    `json:"code" gorm:"uniqueIndex;not null"`
+	Description string    `json:"description"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+type UserGroup struct {
+	UserID    string    `gorm:"primaryKey;size:32"`
+	GroupID   string    `gorm:"primaryKey;size:64"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type GroupPermission struct {
+	GroupID      string    `gorm:"primaryKey;size:64"`
+	PermissionID string    `gorm:"primaryKey;size:96"`
+	CreatedAt    time.Time `json:"created_at"`
+}

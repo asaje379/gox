@@ -1,0 +1,18 @@
+package rbac
+
+import "fmt"
+
+var CRUDActions = []string{"view", "create", "update", "delete", "restore", "force_delete"}
+
+func ResourcePermissions(resource string) []Permission {
+	resource = normalize(resource)
+	permissions := make([]Permission, 0, len(CRUDActions))
+	for _, action := range CRUDActions {
+		code := fmt.Sprintf("%s.%s", resource, action)
+		permissions = append(permissions, Permission{
+			ID:   code,
+			Code: code,
+		})
+	}
+	return permissions
+}

@@ -1,0 +1,16 @@
+package rbac
+
+import "testing"
+
+func TestResourcePermissions(t *testing.T) {
+	permissions := ResourcePermissions("Products")
+	if len(permissions) != len(CRUDActions) {
+		t.Fatalf("expected %d permissions, got %d", len(CRUDActions), len(permissions))
+	}
+	if permissions[0].Code != "products.view" {
+		t.Fatalf("expected resource.action format, got %q", permissions[0].Code)
+	}
+	if permissions[len(permissions)-1].Code != "products.force_delete" {
+		t.Fatalf("expected force delete permission, got %q", permissions[len(permissions)-1].Code)
+	}
+}

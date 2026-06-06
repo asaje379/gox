@@ -1,0 +1,169 @@
+package rbac
+
+import (
+	"context"
+	"strings"
+	"sync"
+
+	"gorm.io/gorm"
+)
+
+type Repository interface {
+	SeedDefaults(context.Context) error
+	CreateGroup(context.Context, Group) error
+	CreatePermission(context.Context, Permission) error
+	AddUserToGroup(context.Context, string, string) error
+	AddPermissionToGroup(context.Context, string, string) error
+	UserInGroup(context.Context, string, string) (bool, error)
+	UserHasPermission(context.Context, string, string) (bool, error)
+}
+
+func AutoMigrate(db *gorm.DB) error {
+	return db.AutoMigrate(&Group{}, &Permission{}, &UserGroup{}, &GroupPermission{})
+}
+
+type GormRepository struct {
+	db *gorm.DB
+}
+
+func NewGormRepository(db *gorm.DB) *GormRepository {
+	return &GormRepository{db: db}
+}
+
+func (r *GormRepository) SeedDefaults(ctx context.Context) error {
+	if err := r.CreateGroup(ctx, Group{ID: "admins", Name: "admins", Description: "Administrators"}); err != nil {
+		return err
+	}
+	return r.CreatePermission(ctx, Permission{ID: "admin.access", Code: "admin.access", Description: "Access admin area"})
+}
+
+func (r *GormRepository) CreateGroup(ctx context.Context, group Group) error {
+	return r.db.WithContext(ctx).FirstOrCreate(&group, Group{ID: group.ID}).Error
+}
+
+func (r *GormRepository) CreatePermission(ctx context.Context, permission Permission) error {
+	return r.db.WithContext(ctx).FirstOrCreate(&permission, Permission{ID: permission.ID}).Error
+}
+
+func (r *GormRepository) AddUserToGroup(ctx context.Context, userID, groupID string) error {
+	return r.db.WithContext(ctx).FirstOrCreate(&UserGroup{UserID: userID, GroupID: groupID}).Error
+}
+
+func (r *GormRepository) AddPermissionToGroup(ctx context.Context, groupID, permissionID string) error {
+	return r.db.WithContext(ctx).FirstOrCreate(&GroupPermission{GroupID: groupID, PermissionID: permissionID}).Error
+}
+
+func (r *GormRepository) UserInGroup(ctx context.Context, userID, groupID string) (bool, error) {
+	var count int64
+	err := r.db.WithContext(ctx).Model(&UserGroup{}).Where("user_id = ? AND group_id = ?", userID, groupID).Count(&count).Error
+	return count > 0, err
+}
+
+func (r *GormRepository) UserHasPermission(ctx context.Context, userID, permissionCode string) (bool, error) {
+	var count int64
+	err := r.db.WithContext(ctx).
+		Table("user_groups").
+		Joins("JOIN group_permissions ON group_permissions.group_id = user_groups.group_id").
+		Joins("JOIN permissions ON permissions.id = group_permissions.permission_id").
+		Where("user_groups.user_id = ? AND permissions.code = ?", userID, normalize(permissionCode)).
+		Count(&count).Error
+	return count > 0, err
+}
+
+type MemoryRepository struct {
+	mu               sync.RWMutex
+	groups           map[string]Group
+	permissions      map[string]Permission
+	userGroups       map[string]map[string]bool
+	groupPermissions map[string]map[string]bool
+}
+
+func NewMemoryRepository() *MemoryRepository {
+	return &MemoryRepository{
+		groups:           map[string]Group{},
+		permissions:      map[string]Permission{},
+		userGroups:       map[string]map[string]bool{},
+		groupPermissions: map[string]map[string]bool{},
+	}
+}
+
+func (r *MemoryRepository) SeedDefaults(ctx context.Context) error {
+	if err := r.CreateGroup(ctx, Group{ID: "admins", Name: "admins", Description: "Administrators"}); err != nil {
+		return err
+	}
+	return r.CreatePermission(ctx, Permission{ID: "admin.access", Code: "admin.access", Description: "Access admin area"})
+}
+
+func (r *MemoryRepository) CreateGroup(_ context.Context, group Group) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	group.ID = normalize(group.ID)
+	if group.Name == "" {
+		group.Name = group.ID
+	}
+	r.groups[group.ID] = group
+	return nil
+}
+
+func (r *MemoryRepository) CreatePermission(_ context.Context, permission Permission) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	permission.ID = normalize(permission.ID)
+	permission.Code = normalize(permission.Code)
+	if permission.ID == "" {
+		permission.ID = permission.Code
+	}
+	r.permissions[permission.ID] = permission
+	return nil
+}
+
+func (r *MemoryRepository) AddUserToGroup(_ context.Context, userID, groupID string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	groupID = normalize(groupID)
+	if r.userGroups[userID] == nil {
+		r.userGroups[userID] = map[string]bool{}
+	}
+	r.userGroups[userID][groupID] = true
+	return nil
+}
+
+func (r *MemoryRepository) AddPermissionToGroup(_ context.Context, groupID, permissionID string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	groupID = normalize(groupID)
+	permissionID = normalize(permissionID)
+	if r.groupPermissions[groupID] == nil {
+		r.groupPermissions[groupID] = map[string]bool{}
+	}
+	r.groupPermissions[groupID][permissionID] = true
+	return nil
+}
+
+func (r *MemoryRepository) UserInGroup(_ context.Context, userID, groupID string) (bool, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
+	return r.userGroups[userID][normalize(groupID)], nil
+}
+
+func (r *MemoryRepository) UserHasPermission(_ context.Context, userID, permissionCode string) (bool, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
+	permissionCode = normalize(permissionCode)
+	for groupID := range r.userGroups[userID] {
+		if r.groupPermissions[groupID][permissionCode] {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func normalize(value string) string {
+	return strings.ToLower(strings.TrimSpace(value))
+}

@@ -1,0 +1,78 @@
+package middleware
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/gin-gonic/gin"
+
+	"{{ .ModulePath }}/internal/modules/auth"
+)
+
+func TestRequirePermissionAllowsUser(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	checker := fakeRBACChecker{permissionAllowed: true}
+	router := gin.New()
+	router.Use(func(ctx *gin.Context) {
+		ctx.Set(UserContextKey, &auth.User{ID: "user-1", Email: "ada@example.com"})
+	})
+	router.GET("/protected", RequirePermission(checker, "articles.update"), func(ctx *gin.Context) {
+		ctx.Status(http.StatusNoContent)
+	})
+
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/protected", nil))
+	if response.Code != http.StatusNoContent {
+		t.Fatalf("expected status 204, got %d", response.Code)
+	}
+}
+
+func TestRequirePermissionRejectsUserWithoutPermission(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.Use(func(ctx *gin.Context) {
+		ctx.Set(UserContextKey, &auth.User{ID: "user-1", Email: "ada@example.com"})
+	})
+	router.GET("/protected", RequirePermission(fakeRBACChecker{}, "articles.update"), func(ctx *gin.Context) {
+		ctx.Status(http.StatusNoContent)
+	})
+
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/protected", nil))
+	if response.Code != http.StatusForbidden {
+		t.Fatalf("expected status 403, got %d", response.Code)
+	}
+}
+
+func TestRequireGroupAllowsUser(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	checker := fakeRBACChecker{groupAllowed: true}
+	router := gin.New()
+	router.Use(func(ctx *gin.Context) {
+		ctx.Set(UserContextKey, &auth.User{ID: "user-1", Email: "ada@example.com"})
+	})
+	router.GET("/protected", RequireGroup(checker, "admins"), func(ctx *gin.Context) {
+		ctx.Status(http.StatusNoContent)
+	})
+
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/protected", nil))
+	if response.Code != http.StatusNoContent {
+		t.Fatalf("expected status 204, got %d", response.Code)
+	}
+}
+
+type fakeRBACChecker struct {
+	permissionAllowed bool
+	groupAllowed      bool
+}
+
+func (f fakeRBACChecker) UserHasPermission(context.Context, string, string) (bool, error) {
+	return f.permissionAllowed, nil
+}
+
+func (f fakeRBACChecker) UserInGroup(context.Context, string, string) (bool, error) {
+	return f.groupAllowed, nil
+}
