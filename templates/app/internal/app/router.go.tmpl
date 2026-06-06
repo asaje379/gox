@@ -14,6 +14,7 @@ import (
 	"{{ .ModulePath }}/internal/modules/auth"
 	"{{ .ModulePath }}/internal/modules/errorlog"
 	"{{ .ModulePath }}/internal/modules/rbac"
+	// goadminx:module-imports
 )
 
 func NewRouter(db *gorm.DB, logger *slog.Logger, cfg config.Config) *gin.Engine {
@@ -84,7 +85,8 @@ func NewRouter(db *gorm.DB, logger *slog.Logger, cfg config.Config) *gin.Engine 
 	if db != nil {
 		rbacRepository = rbac.NewGormRepository(db)
 	}
-	_ = rbac.NewService(rbacRepository)
+	rbacService := rbac.NewService(rbacRepository)
+	// goadminx:register-routes
 
 	return router
 }

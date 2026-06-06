@@ -45,6 +45,8 @@ func TestGenerateAppCreatesExpectedStructure(t *testing.T) {
 		"internal/modules/rbac/models.go",
 		"internal/modules/rbac/permissions.go",
 		"internal/modules/rbac/service.go",
+		"internal/shared/list_query.go",
+		"internal/shared/response.go",
 		"deployments/Dockerfile",
 		"deployments/docker-compose.yml",
 		".env.example",

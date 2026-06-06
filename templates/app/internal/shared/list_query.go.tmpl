@@ -1,0 +1,80 @@
+package shared
+
+import (
+	"strconv"
+
+	"github.com/gin-gonic/gin"
+)
+
+type ListQuery struct {
+	Page    int    `json:"page"`
+	PerPage int    `json:"per_page"`
+	Search  string `json:"search"`
+	Sort    string `json:"sort"`
+	Order   string `json:"order"`
+}
+
+type ListMeta struct {
+	Page       int    `json:"page"`
+	PerPage    int    `json:"per_page"`
+	Total      int64  `json:"total"`
+	TotalPages int    `json:"total_pages"`
+	Search     string `json:"search"`
+	Sort       string `json:"sort"`
+	Order      string `json:"order"`
+}
+
+func ParseListQuery(ctx *gin.Context, maxPerPage int) ListQuery {
+	page := queryInt(ctx, "page", 1)
+	perPage := queryInt(ctx, "per_page", 20)
+	if page < 0 {
+		page = 1
+	}
+	if perPage <= 0 {
+		perPage = 20
+	}
+	if maxPerPage > 0 && perPage > maxPerPage {
+		perPage = maxPerPage
+	}
+
+	order := ctx.DefaultQuery("order", "desc")
+	if order != "asc" && order != "desc" {
+		order = "desc"
+	}
+
+	return ListQuery{
+		Page:    page,
+		PerPage: perPage,
+		Search:  ctx.Query("search"),
+		Sort:    ctx.DefaultQuery("sort", "created_at"),
+		Order:   order,
+	}
+}
+
+func NewListMeta(query ListQuery, total int64) ListMeta {
+	totalPages := 1
+	if query.Page != 0 && query.PerPage > 0 {
+		totalPages = int((total + int64(query.PerPage) - 1) / int64(query.PerPage))
+		if totalPages == 0 {
+			totalPages = 1
+		}
+	}
+
+	return ListMeta{
+		Page:       query.Page,
+		PerPage:    query.PerPage,
+		Total:      total,
+		TotalPages: totalPages,
+		Search:     query.Search,
+		Sort:       query.Sort,
+		Order:      query.Order,
+	}
+}
+
+func queryInt(ctx *gin.Context, key string, fallback int) int {
+	value, err := strconv.Atoi(ctx.Query(key))
+	if err != nil {
+		return fallback
+	}
+	return value
+}

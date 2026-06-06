@@ -1,0 +1,15 @@
+package shared
+
+import "testing"
+
+func TestNewListMeta(t *testing.T) {
+	meta := NewListMeta(ListQuery{Page: 1, PerPage: 20, Search: "ada", Sort: "created_at", Order: "desc"}, 45)
+	if meta.TotalPages != 3 {
+		t.Fatalf("expected 3 pages, got %d", meta.TotalPages)
+	}
+
+	all := NewListMeta(ListQuery{Page: 0, PerPage: 20}, 45)
+	if all.TotalPages != 1 {
+		t.Fatalf("expected page=0 to keep a stable meta page count, got %d", all.TotalPages)
+	}
+}

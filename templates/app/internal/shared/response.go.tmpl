@@ -1,0 +1,6 @@
+package shared
+
+type ListResponse[T any] struct {
+	Data []T      `json:"data"`
+	Meta ListMeta `json:"meta"`
+}

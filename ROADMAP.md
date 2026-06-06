@@ -54,7 +54,7 @@ Convention de statut:
 - [x] Phase 4 - RBAC et permissions.
 - [x] Phase 5 - Securite de base.
 - [x] Phase 6 - Swagger protege.
-- [ ] Phase 7 - Generateur model et CRUD.
+- [x] Phase 7 - Generateur model et CRUD.
 - [ ] Phase 8 - Admin HTMX minimal.
 - [ ] Phase 9 - Worker et jobs async.
 - [ ] Phase 10 - Module fichiers centralise.
@@ -339,35 +339,44 @@ Validation de fin de phase:
 
 ## Phase 7 - Generateur model et CRUD
 
+Statut: [x] termine et valide
+
 Priorite: haute
 
 Objectif: generer les modules metier a partir d'une commande simple.
 
 Livrables:
 
-- `gox create model Product name:string price:float`.
-- `gox create crud Product --admin --api --soft-delete`.
-- Module genere avec `model.go`, `dto.go`, `repository.go`, `service.go`, `handler.go`, `routes.go`, `permissions.go`, `admin.go`, tests.
-- Endpoints REST complets.
-- Soft delete, restore et force delete optionnels.
-- Pagination, recherche, tri et `page=0`.
+- [x] `gox create model Product name:string price:float`.
+- [x] `gox create crud Product --admin --api --soft-delete`.
+- [x] Module genere avec `model.go`, `dto.go`, `repository.go`, `service.go`, `handler.go`, `routes.go`, `permissions.go`, `admin.go`, tests.
+- [x] Endpoints REST complets.
+- [x] Soft delete, restore et force delete optionnels.
+- [x] Pagination, recherche, tri et `page=0`.
 
 Taches:
 
-- [ ] Definir parser de champs CLI.
-- [ ] Mapper types CLI vers types Go/GORM.
-- [ ] Generer modele GORM.
-- [ ] Generer repository/service/handler.
-- [ ] Ajouter registration routes.
-- [ ] Ajouter migration ou auto-migration.
-- [ ] Ajouter tests de generation et tests projet genere.
+- [x] Definir parser de champs CLI.
+- [x] Mapper types CLI vers types Go/GORM.
+- [x] Generer modele GORM.
+- [x] Generer repository/service/handler.
+- [x] Ajouter registration routes.
+- [x] Ajouter migration ou auto-migration.
+- [x] Ajouter tests de generation et tests projet genere.
 
 Critere d'acceptation:
 
-- Le CRUD genere compile.
-- Les endpoints REST fonctionnent.
-- Les permissions CRUD sont creees.
-- Les listes suivent le format standard `data` + `meta`.
+- [x] Le CRUD genere compile.
+- [x] Les endpoints REST fonctionnent.
+- [x] Les permissions CRUD sont creees.
+- [x] Les listes suivent le format standard `data` + `meta`.
+
+Validation de fin de phase:
+
+- [x] Roadmap mise a jour.
+- [x] Tests ecrits ou ajustes.
+- [x] Tests executes.
+- [x] Commit cree.
 
 ## Phase 8 - Admin HTMX minimal
 
