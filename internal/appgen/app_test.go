@@ -29,6 +29,7 @@ func TestGenerateAppCreatesExpectedStructure(t *testing.T) {
 		"internal/admin/admin_test.go",
 		"internal/cache/cache.go",
 		"internal/config/config.go",
+		"internal/config/config_test.go",
 		"internal/database/db.go",
 		"internal/database/migrate.go",
 		"internal/docs/docs.go",
@@ -81,6 +82,22 @@ func TestGenerateAppCreatesExpectedStructure(t *testing.T) {
 	}
 	if !strings.Contains(string(goMod), "module example.com/billing") {
 		t.Fatalf("generated go.mod did not contain module path:\n%s", string(goMod))
+	}
+
+	configGo, err := os.ReadFile(filepath.Join(result.AppDir, "internal/config/config.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(configGo), `loadDotEnv(".env")`) {
+		t.Fatalf("generated config should load .env:\n%s", string(configGo))
+	}
+
+	readme, err := os.ReadFile(filepath.Join(result.AppDir, "README.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(readme), "go mod tidy") {
+		t.Fatalf("generated README should mention go mod tidy:\n%s", string(readme))
 	}
 }
 

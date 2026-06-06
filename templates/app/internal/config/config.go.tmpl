@@ -1,19 +1,20 @@
 package config
 
 import (
+	"bufio"
 	"os"
 	"strconv"
 	"strings"
 )
 
 type Config struct {
-	AppEnv      string
-	AppAddr     string
-	DatabaseURL string
-	JWTSecret   string
-	AccessTTL   string
-	RefreshTTL  string
-	CORSAllowedOrigins []string
+	AppEnv                   string
+	AppAddr                  string
+	DatabaseURL              string
+	JWTSecret                string
+	AccessTTL                string
+	RefreshTTL               string
+	CORSAllowedOrigins       []string
 	GlobalRateLimitPerMinute int
 	LoginRateLimitPerMinute  int
 	OTPRateLimitPerMinute    int
@@ -26,14 +27,16 @@ type Config struct {
 }
 
 func Load() Config {
+	loadDotEnv(".env")
+
 	return Config{
-		AppEnv:      env("APP_ENV", "local"),
-		AppAddr:     env("APP_ADDR", ":8080"),
-		DatabaseURL: env("DATABASE_URL", "postgres://gox:gox@localhost:5432/{{ .AppName }}?sslmode=disable"),
-		JWTSecret:   env("JWT_SECRET", "change-me-in-production"),
-		AccessTTL:   env("JWT_ACCESS_TTL", "15m"),
-		RefreshTTL:  env("JWT_REFRESH_TTL", "168h"),
-		CORSAllowedOrigins: splitCSV(env("CORS_ALLOWED_ORIGINS", "*")),
+		AppEnv:                   env("APP_ENV", "local"),
+		AppAddr:                  env("APP_ADDR", ":8080"),
+		DatabaseURL:              env("DATABASE_URL", "postgres://gox:gox@localhost:5432/{{ .AppName }}?sslmode=disable"),
+		JWTSecret:                env("JWT_SECRET", "change-me-in-production"),
+		AccessTTL:                env("JWT_ACCESS_TTL", "15m"),
+		RefreshTTL:               env("JWT_REFRESH_TTL", "168h"),
+		CORSAllowedOrigins:       splitCSV(env("CORS_ALLOWED_ORIGINS", "*")),
 		GlobalRateLimitPerMinute: envInt("RATE_LIMIT_GLOBAL_PER_MINUTE", 120),
 		LoginRateLimitPerMinute:  envInt("RATE_LIMIT_LOGIN_PER_MINUTE", 10),
 		OTPRateLimitPerMinute:    envInt("RATE_LIMIT_OTP_PER_MINUTE", 5),
@@ -43,6 +46,33 @@ func Load() Config {
 		FileStorageRoot:          env("FILE_STORAGE_ROOT", "storage/uploads"),
 		FileMaxUploadBytes:       envInt64("FILE_MAX_UPLOAD_BYTES", 10485760),
 		RetentionUploadsDays:     envInt("RETENTION_UPLOADS_DAYS", 7),
+	}
+}
+
+func loadDotEnv(path string) {
+	file, err := os.Open(path)
+	if err != nil {
+		return
+	}
+	defer file.Close()
+
+	scanner := bufio.NewScanner(file)
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		line = strings.TrimPrefix(line, "export ")
+		key, value, ok := strings.Cut(line, "=")
+		if !ok {
+			continue
+		}
+		key = strings.TrimSpace(key)
+		value = strings.Trim(strings.TrimSpace(value), `"'`)
+		if key == "" || os.Getenv(key) != "" {
+			continue
+		}
+		_ = os.Setenv(key, value)
 	}
 }
 

@@ -1,0 +1,63 @@
+package config
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestLoadReadsDotEnv(t *testing.T) {
+	t.Setenv("DATABASE_URL", "")
+	t.Setenv("APP_ADDR", "")
+
+	dir := t.TempDir()
+	previous, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.Chdir(previous); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte("DATABASE_URL=postgres://postgres:root@localhost:5432/billing-test?sslmode=disable\nAPP_ADDR=:9090\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+
+	config := Load()
+	if config.DatabaseURL != "postgres://postgres:root@localhost:5432/billing-test?sslmode=disable" {
+		t.Fatalf("expected DATABASE_URL from .env, got %q", config.DatabaseURL)
+	}
+	if config.AppAddr != ":9090" {
+		t.Fatalf("expected APP_ADDR from .env, got %q", config.AppAddr)
+	}
+}
+
+func TestLoadDoesNotOverrideEnvironment(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://exported")
+
+	dir := t.TempDir()
+	previous, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.Chdir(previous); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte("DATABASE_URL=postgres://dotenv\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+
+	config := Load()
+	if config.DatabaseURL != "postgres://exported" {
+		t.Fatalf("expected exported DATABASE_URL to win, got %q", config.DatabaseURL)
+	}
+}
