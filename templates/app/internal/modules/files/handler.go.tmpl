@@ -1,0 +1,62 @@
+package files
+
+import (
+	"errors"
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+)
+
+type Handler struct {
+	service *Service
+}
+
+func NewHandler(service *Service) *Handler {
+	return &Handler{service: service}
+}
+
+func (h *Handler) Upload(ctx *gin.Context) {
+	header, err := ctx.FormFile("file")
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "file is required"})
+		return
+	}
+	file, err := h.service.Upload(ctx.Request.Context(), header, Visibility(ctx.DefaultPostForm("visibility", string(VisibilityPrivate))))
+	if err != nil {
+		status := http.StatusInternalServerError
+		if errors.Is(err, ErrInvalidFile) {
+			status = http.StatusBadRequest
+		}
+		ctx.JSON(status, gin.H{"error": err.Error()})
+		return
+	}
+	ctx.JSON(http.StatusCreated, file)
+}
+
+func (h *Handler) Download(ctx *gin.Context) {
+	file, reader, err := h.service.Download(ctx.Request.Context(), ctx.Param("id"))
+	if err != nil {
+		status := http.StatusInternalServerError
+		if errors.Is(err, ErrNotFound) {
+			status = http.StatusNotFound
+		}
+		ctx.JSON(status, gin.H{"error": err.Error()})
+		return
+	}
+	defer reader.Close()
+
+	ctx.Header("Content-Disposition", `attachment; filename="`+file.OriginalName+`"`)
+	ctx.DataFromReader(http.StatusOK, file.Size, file.MimeType, reader, nil)
+}
+
+func (h *Handler) Delete(ctx *gin.Context) {
+	if err := h.service.Delete(ctx.Request.Context(), ctx.Param("id")); err != nil {
+		status := http.StatusInternalServerError
+		if errors.Is(err, ErrNotFound) {
+			status = http.StatusNotFound
+		}
+		ctx.JSON(status, gin.H{"error": err.Error()})
+		return
+	}
+	ctx.JSON(http.StatusOK, gin.H{"status": "ok"})
+}

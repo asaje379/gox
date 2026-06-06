@@ -1,0 +1,9 @@
+package files
+
+import "github.com/gin-gonic/gin"
+
+func RegisterRoutes(group *gin.RouterGroup, handler *Handler) {
+	group.POST("", handler.Upload)
+	group.GET("/:id", handler.Download)
+	group.DELETE("/:id", handler.Delete)
+}

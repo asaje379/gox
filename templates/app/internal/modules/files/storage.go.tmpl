@@ -1,0 +1,119 @@
+package files
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+var ErrUnsupportedStorage = errors.New("storage driver is not configured")
+
+type StoredObject struct {
+	Path string
+	Size int64
+}
+
+type Storage interface {
+	Name() string
+	Put(context.Context, string, io.Reader) (StoredObject, error)
+	Get(context.Context, string) (io.ReadCloser, error)
+	Delete(context.Context, string) error
+	Exists(context.Context, string) (bool, error)
+	TemporaryURL(context.Context, string, time.Duration) (string, error)
+}
+
+type DiskStorage struct {
+	root string
+}
+
+func NewDiskStorage(root string) *DiskStorage {
+	if root == "" {
+		root = "storage/uploads"
+	}
+	return &DiskStorage{root: root}
+}
+
+func (s *DiskStorage) Name() string {
+	return "disk"
+}
+
+func (s *DiskStorage) Put(_ context.Context, key string, reader io.Reader) (StoredObject, error) {
+	key = safeKey(key)
+	path := filepath.Join(s.root, key)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return StoredObject{}, err
+	}
+	var buffer bytes.Buffer
+	size, err := io.Copy(&buffer, reader)
+	if err != nil {
+		return StoredObject{}, err
+	}
+	if err := os.WriteFile(path, buffer.Bytes(), 0o644); err != nil {
+		return StoredObject{}, err
+	}
+	return StoredObject{Path: key, Size: size}, nil
+}
+
+func (s *DiskStorage) Get(_ context.Context, key string) (io.ReadCloser, error) {
+	return os.Open(filepath.Join(s.root, safeKey(key)))
+}
+
+func (s *DiskStorage) Delete(_ context.Context, key string) error {
+	if err := os.Remove(filepath.Join(s.root, safeKey(key))); errors.Is(err, os.ErrNotExist) {
+		return nil
+	} else {
+		return err
+	}
+}
+
+func (s *DiskStorage) Exists(_ context.Context, key string) (bool, error) {
+	_, err := os.Stat(filepath.Join(s.root, safeKey(key)))
+	if err == nil {
+		return true, nil
+	}
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	return false, err
+}
+
+func (s *DiskStorage) TemporaryURL(_ context.Context, key string, _ time.Duration) (string, error) {
+	return "/api/files/" + url.PathEscape(safeKey(key)), nil
+}
+
+type S3Storage struct{}
+
+func NewS3Storage() *S3Storage {
+	return &S3Storage{}
+}
+
+func (s *S3Storage) Name() string { return "s3" }
+func (s *S3Storage) Put(context.Context, string, io.Reader) (StoredObject, error) {
+	return StoredObject{}, ErrUnsupportedStorage
+}
+func (s *S3Storage) Get(context.Context, string) (io.ReadCloser, error) {
+	return nil, ErrUnsupportedStorage
+}
+func (s *S3Storage) Delete(context.Context, string) error {
+	return ErrUnsupportedStorage
+}
+func (s *S3Storage) Exists(context.Context, string) (bool, error) {
+	return false, ErrUnsupportedStorage
+}
+func (s *S3Storage) TemporaryURL(context.Context, string, time.Duration) (string, error) {
+	return "", ErrUnsupportedStorage
+}
+
+func safeKey(key string) string {
+	key = strings.TrimPrefix(filepath.Clean(key), string(filepath.Separator))
+	if key == "." || strings.HasPrefix(key, "..") {
+		return randomID()
+	}
+	return key
+}

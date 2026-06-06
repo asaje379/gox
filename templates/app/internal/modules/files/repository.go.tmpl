@@ -1,0 +1,87 @@
+package files
+
+import (
+	"context"
+	"errors"
+	"sync"
+
+	"gorm.io/gorm"
+)
+
+var ErrNotFound = errors.New("file not found")
+
+type Repository interface {
+	Create(context.Context, *File) error
+	FindByID(context.Context, string) (*File, error)
+	Delete(context.Context, string) error
+}
+
+func NewRepository(db *gorm.DB) Repository {
+	if db == nil {
+		return NewMemoryRepository()
+	}
+	return NewGormRepository(db)
+}
+
+type GormRepository struct {
+	db *gorm.DB
+}
+
+func NewGormRepository(db *gorm.DB) *GormRepository {
+	return &GormRepository{db: db}
+}
+
+func (r *GormRepository) Create(ctx context.Context, file *File) error {
+	return r.db.WithContext(ctx).Create(file).Error
+}
+
+func (r *GormRepository) FindByID(ctx context.Context, id string) (*File, error) {
+	var file File
+	err := r.db.WithContext(ctx).Where("id = ?", id).First(&file).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrNotFound
+	}
+	return &file, err
+}
+
+func (r *GormRepository) Delete(ctx context.Context, id string) error {
+	return r.db.WithContext(ctx).Delete(&File{}, "id = ?", id).Error
+}
+
+type MemoryRepository struct {
+	mu    sync.RWMutex
+	files map[string]*File
+}
+
+func NewMemoryRepository() *MemoryRepository {
+	return &MemoryRepository{files: map[string]*File{}}
+}
+
+func (r *MemoryRepository) Create(_ context.Context, file *File) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if file.ID == "" {
+		file.ID = randomID()
+	}
+	copy := *file
+	r.files[file.ID] = &copy
+	return nil
+}
+
+func (r *MemoryRepository) FindByID(_ context.Context, id string) (*File, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	file, ok := r.files[id]
+	if !ok {
+		return nil, ErrNotFound
+	}
+	copy := *file
+	return &copy, nil
+}
+
+func (r *MemoryRepository) Delete(_ context.Context, id string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.files, id)
+	return nil
+}

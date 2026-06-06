@@ -20,6 +20,8 @@ type Config struct {
 	SwaggerEnabled           bool
 	SwaggerUsername          string
 	SwaggerPassword          string
+	FileStorageRoot          string
+	FileMaxUploadBytes       int64
 }
 
 func Load() Config {
@@ -37,6 +39,8 @@ func Load() Config {
 		SwaggerEnabled:           envBool("SWAGGER_ENABLED", true),
 		SwaggerUsername:          env("SWAGGER_USERNAME", "admin"),
 		SwaggerPassword:          env("SWAGGER_PASSWORD", "admin"),
+		FileStorageRoot:          env("FILE_STORAGE_ROOT", "storage/uploads"),
+		FileMaxUploadBytes:       envInt64("FILE_MAX_UPLOAD_BYTES", 10485760),
 	}
 }
 
@@ -50,6 +54,14 @@ func env(key, fallback string) string {
 
 func envInt(key string, fallback int) int {
 	value, err := strconv.Atoi(env(key, ""))
+	if err != nil {
+		return fallback
+	}
+	return value
+}
+
+func envInt64(key string, fallback int64) int64 {
+	value, err := strconv.ParseInt(env(key, ""), 10, 64)
 	if err != nil {
 		return fallback
 	}

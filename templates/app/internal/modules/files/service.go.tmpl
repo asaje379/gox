@@ -1,0 +1,123 @@
+package files
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"mime/multipart"
+	"net/http"
+	"path/filepath"
+	"strings"
+)
+
+var ErrInvalidFile = errors.New("invalid file")
+
+type Service struct {
+	repository Repository
+	storage    Storage
+	maxSize    int64
+	extensions map[string]bool
+}
+
+func NewService(repository Repository, storage Storage, maxSize int64) *Service {
+	if maxSize <= 0 {
+		maxSize = 10 << 20
+	}
+	return &Service{
+		repository: repository,
+		storage:    storage,
+		maxSize:    maxSize,
+		extensions: map[string]bool{
+			"csv": true, "gif": true, "jpeg": true, "jpg": true, "json": true, "pdf": true, "png": true, "txt": true, "xlsx": true,
+		},
+	}
+}
+
+func (s *Service) Upload(ctx context.Context, header *multipart.FileHeader, visibility Visibility) (*File, error) {
+	if header == nil {
+		return nil, ErrInvalidFile
+	}
+	if header.Size <= 0 || header.Size > s.maxSize {
+		return nil, fmt.Errorf("%w: size exceeds limit", ErrInvalidFile)
+	}
+	extension := normalizeExtension(header.Filename)
+	if !s.extensions[extension] {
+		return nil, fmt.Errorf("%w: extension not allowed", ErrInvalidFile)
+	}
+	if visibility != VisibilityPublic {
+		visibility = VisibilityPrivate
+	}
+
+	opened, err := header.Open()
+	if err != nil {
+		return nil, err
+	}
+	defer opened.Close()
+
+	limited := io.LimitReader(opened, s.maxSize)
+	sniff := make([]byte, 512)
+	n, _ := limited.Read(sniff)
+	mimeType := http.DetectContentType(sniff[:n])
+	if n == 0 || !s.allowedMime(mimeType) {
+		return nil, fmt.Errorf("%w: mime type not allowed", ErrInvalidFile)
+	}
+
+	key := filepath.Join(extension, randomID()+"."+extension)
+	reader := io.MultiReader(bytes.NewReader(sniff[:n]), limited)
+	object, err := s.storage.Put(ctx, key, reader)
+	if err != nil {
+		return nil, err
+	}
+
+	file := &File{
+		OriginalName: header.Filename,
+		StoredName:   filepath.Base(object.Path),
+		Path:         object.Path,
+		Size:         object.Size,
+		MimeType:     mimeType,
+		Extension:    extension,
+		Visibility:   visibility,
+		Driver:       s.storage.Name(),
+	}
+	if err := s.repository.Create(ctx, file); err != nil {
+		return nil, err
+	}
+	return file, nil
+}
+
+func (s *Service) Download(ctx context.Context, id string) (*File, io.ReadCloser, error) {
+	file, err := s.repository.FindByID(ctx, id)
+	if err != nil {
+		return nil, nil, err
+	}
+	reader, err := s.storage.Get(ctx, file.Path)
+	if err != nil {
+		return nil, nil, err
+	}
+	return file, reader, nil
+}
+
+func (s *Service) Delete(ctx context.Context, id string) error {
+	file, err := s.repository.FindByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	if err := s.storage.Delete(ctx, file.Path); err != nil {
+		return err
+	}
+	return s.repository.Delete(ctx, id)
+}
+
+func (s *Service) allowedMime(value string) bool {
+	if strings.HasPrefix(value, "image/") || strings.HasPrefix(value, "text/") {
+		return true
+	}
+	switch value {
+	case "application/json", "application/pdf", "application/zip", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":
+		return true
+	default:
+		return false
+	}
+}

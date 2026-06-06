@@ -1,0 +1,56 @@
+package files
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"fmt"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"gorm.io/gorm"
+)
+
+type Visibility string
+
+const (
+	VisibilityPrivate Visibility = "private"
+	VisibilityPublic  Visibility = "public"
+)
+
+type File struct {
+	ID           string     `json:"id" gorm:"primaryKey;size:32"`
+	OriginalName string     `json:"original_name"`
+	StoredName   string     `json:"stored_name"`
+	Path         string     `json:"path"`
+	Size         int64      `json:"size"`
+	MimeType     string     `json:"mime_type"`
+	Extension    string     `json:"extension"`
+	Visibility   Visibility `json:"visibility" gorm:"index"`
+	Driver       string     `json:"driver"`
+	CreatedAt    time.Time  `json:"created_at"`
+	UpdatedAt    time.Time  `json:"updated_at"`
+}
+
+func (f *File) BeforeCreate(*gorm.DB) error {
+	if f.ID == "" {
+		f.ID = randomID()
+	}
+	return nil
+}
+
+func AutoMigrate(db *gorm.DB) error {
+	return db.AutoMigrate(&File{})
+}
+
+func normalizeExtension(name string) string {
+	return strings.ToLower(strings.TrimPrefix(filepath.Ext(name), "."))
+}
+
+func randomID() string {
+	var bytes [16]byte
+	if _, err := rand.Read(bytes[:]); err != nil {
+		return fmt.Sprintf("%d", time.Now().UnixNano())
+	}
+	return hex.EncodeToString(bytes[:])
+}

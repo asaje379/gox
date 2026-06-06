@@ -57,7 +57,7 @@ Convention de statut:
 - [x] Phase 7 - Generateur model et CRUD.
 - [x] Phase 8 - Admin HTMX minimal.
 - [x] Phase 9 - Worker et jobs async.
-- [ ] Phase 10 - Module fichiers centralise.
+- [x] Phase 10 - Module fichiers centralise.
 - [ ] Phase 11 - Realtime SSE.
 - [ ] Phase 12 - Imports CSV/Excel.
 - [ ] Phase 13 - Exports CSV/Excel/PDF.
@@ -468,29 +468,39 @@ Validation de fin de phase:
 
 ## Phase 10 - Module fichiers centralise
 
+Statut: [x] termine et valide
+
 Priorite: haute
 
 Objectif: interdire la dispersion des uploads et downloads.
 
 Livrables:
 
-- `internal/modules/files`.
-- Drivers `disk-storage` et `s3-storage`.
-- Interface `Put`, `Get`, `Delete`, `Exists`, `TemporaryURL`.
-- Table `files`.
-- Validation taille, extension, mime type, visibilite.
+- [x] `internal/modules/files`.
+- [x] Drivers `disk-storage` et `s3-storage`.
+- [x] Interface `Put`, `Get`, `Delete`, `Exists`, `TemporaryURL`.
+- [x] Table `files`.
+- [x] Validation taille, extension, mime type, visibilite.
 
 Taches:
 
-- [ ] Ajouter modele `files`.
-- [ ] Ajouter driver disk.
-- [ ] Ajouter interface s3 et implementation.
-- [ ] Ajouter handlers upload/download.
-- [ ] Ajouter integration avec jobs, imports et exports.
+- [x] Ajouter modele `files`.
+- [x] Ajouter driver disk.
+- [x] Ajouter interface s3 et implementation.
+- [x] Ajouter handlers upload/download.
+- [x] Ajouter integration avec jobs, imports et exports.
+- [x] Ajouter tests stockage, service et routes.
 
 Critere d'acceptation:
 
-- Un fichier peut etre uploade, trace en DB, relu et supprime via le module unique.
+- [x] Un fichier peut etre uploade, trace en DB, relu et supprime via le module unique.
+
+Validation de fin de phase:
+
+- [x] Roadmap mise a jour.
+- [x] Tests ecrits ou ajustes.
+- [x] Tests executes.
+- [x] Commit cree.
 
 ## Phase 11 - Realtime SSE
 

@@ -58,6 +58,7 @@ func NewRegistry() *Registry {
 		Resource{ID: "permissions", LabelKey: "permissions", Route: "/admin/permissions", Description: "Access rules", Builtin: true},
 		Resource{ID: "error_logs", LabelKey: "error_logs", Route: "/admin/error-logs", Description: "Server errors", Builtin: true},
 		Resource{ID: "jobs", LabelKey: "jobs", Route: "/admin/jobs", Description: "Async jobs", Builtin: true},
+		Resource{ID: "files", LabelKey: "files", Route: "/admin/files", Description: "Managed uploads", Builtin: true},
 	)
 	return registry
 }
@@ -111,6 +112,7 @@ func RegisterRoutes(router *gin.Engine, authService *auth.Service, registry *Reg
 	protected.GET("/permissions", placeholder("permissions"))
 	protected.GET("/error-logs", placeholder("error_logs"))
 	protected.GET("/jobs", placeholder("jobs"))
+	protected.GET("/files", placeholder("files"))
 	return protected
 }
 
@@ -478,10 +480,12 @@ var translations = map[string]map[string]string{
 	"en": {
 		"actions": "Actions", "admin_area": "Admin area", "apply": "Apply", "cancel": "Cancel", "create": "Create", "dashboard": "Dashboard", "dashboard_help": "Manage users, permissions, generated resources and operational signals from one consistent workspace.", "dark": "Dark", "delete": "Delete", "edit": "Edit", "email": "Email", "empty_state": "No records yet.", "error_logs": "Error logs", "groups": "Groups", "invalid_credentials": "Invalid admin credentials.", "language": "Language", "light": "Light", "manage": "Manage", "password": "Password", "permissions": "Permissions", "resource": "Resource", "save": "Save", "search": "Search", "sign_in": "Sign in", "sign_in_help": "Use an account created with gox create admin-user.", "system": "System", "theme": "Theme", "total": "Total", "users": "Users",
 		"jobs": "Jobs",
+		"files": "Files",
 	},
 	"fr": {
 		"actions": "Actions", "admin_area": "Espace admin", "apply": "Appliquer", "cancel": "Annuler", "create": "Creer", "dashboard": "Tableau de bord", "dashboard_help": "Gerez les utilisateurs, permissions, ressources generees et signaux operationnels dans un espace coherent.", "dark": "Sombre", "delete": "Supprimer", "edit": "Modifier", "email": "Email", "empty_state": "Aucun enregistrement pour le moment.", "error_logs": "Erreurs 500", "groups": "Groupes", "invalid_credentials": "Identifiants administrateur invalides.", "language": "Langue", "light": "Clair", "manage": "Gerer", "password": "Mot de passe", "permissions": "Permissions", "resource": "Ressource", "save": "Enregistrer", "search": "Rechercher", "sign_in": "Connexion", "sign_in_help": "Utilisez un compte cree avec gox create admin-user.", "system": "Systeme", "theme": "Theme", "total": "Total", "users": "Utilisateurs",
 		"jobs": "Jobs",
+		"files": "Fichiers",
 	},
 }
 

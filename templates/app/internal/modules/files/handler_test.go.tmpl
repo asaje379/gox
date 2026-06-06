@@ -1,0 +1,85 @@
+package files
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/gin-gonic/gin"
+)
+
+func TestUploadDownloadAndDelete(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	service := NewService(NewMemoryRepository(), NewDiskStorage(t.TempDir()), 1024)
+	RegisterRoutes(router.Group("/api/files"), NewHandler(service))
+
+	body := &bytes.Buffer{}
+	writer := multipart.NewWriter(body)
+	part, err := writer.CreateFormFile("file", "hello.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.WriteString(part, "hello from goadminx"); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	uploadResponse := httptest.NewRecorder()
+	uploadRequest := httptest.NewRequest(http.MethodPost, "/api/files", body)
+	uploadRequest.Header.Set("Content-Type", writer.FormDataContentType())
+	router.ServeHTTP(uploadResponse, uploadRequest)
+	if uploadResponse.Code != http.StatusCreated {
+		t.Fatalf("expected upload status 201, got %d: %s", uploadResponse.Code, uploadResponse.Body.String())
+	}
+
+	var file File
+	if err := json.Unmarshal(uploadResponse.Body.Bytes(), &file); err != nil {
+		t.Fatal(err)
+	}
+	if file.ID == "" || file.Driver != "disk" || file.Extension != "txt" {
+		t.Fatalf("expected persisted file metadata, got %+v", file)
+	}
+
+	downloadResponse := httptest.NewRecorder()
+	router.ServeHTTP(downloadResponse, httptest.NewRequest(http.MethodGet, "/api/files/"+file.ID, nil))
+	if downloadResponse.Code != http.StatusOK {
+		t.Fatalf("expected download status 200, got %d", downloadResponse.Code)
+	}
+	if downloadResponse.Body.String() != "hello from goadminx" {
+		t.Fatalf("unexpected file body %q", downloadResponse.Body.String())
+	}
+
+	deleteResponse := httptest.NewRecorder()
+	router.ServeHTTP(deleteResponse, httptest.NewRequest(http.MethodDelete, "/api/files/"+file.ID, nil))
+	if deleteResponse.Code != http.StatusOK {
+		t.Fatalf("expected delete status 200, got %d", deleteResponse.Code)
+	}
+}
+
+func TestDiskStorageExists(t *testing.T) {
+	root := t.TempDir()
+	storage := NewDiskStorage(root)
+	object, err := storage.Put(nil, "txt/file.txt", bytes.NewBufferString("content"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	exists, err := storage.Exists(nil, object.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !exists {
+		t.Fatal("expected stored object to exist")
+	}
+	if _, err := os.Stat(filepath.Join(root, object.Path)); err != nil {
+		t.Fatal(err)
+	}
+}
