@@ -1,0 +1,71 @@
+package middleware
+
+import (
+	"fmt"
+	"net/http"
+	"sync"
+	"time"
+
+	"github.com/gin-gonic/gin"
+)
+
+const MinuteWindow = time.Minute
+
+type RateLimitConfig struct {
+	Name      string
+	Limit     int
+	Window    time.Duration
+	KeyPrefix string
+}
+
+type rateBucket struct {
+	count   int
+	resetAt time.Time
+}
+
+var rateStore = struct {
+	sync.Mutex
+	buckets map[string]rateBucket
+}{buckets: map[string]rateBucket{}}
+
+func RateLimit(config RateLimitConfig) gin.HandlerFunc {
+	if config.Limit <= 0 {
+		config.Limit = 60
+	}
+	if config.Window <= 0 {
+		config.Window = time.Minute
+	}
+	if config.KeyPrefix == "" {
+		config.KeyPrefix = config.Name
+	}
+
+	return func(ctx *gin.Context) {
+		key := fmt.Sprintf("%s:%s", config.KeyPrefix, ctx.ClientIP())
+		now := time.Now()
+
+		rateStore.Lock()
+		bucket := rateStore.buckets[key]
+		if bucket.resetAt.IsZero() || now.After(bucket.resetAt) {
+			bucket = rateBucket{resetAt: now.Add(config.Window)}
+		}
+		bucket.count++
+		rateStore.buckets[key] = bucket
+		rateStore.Unlock()
+
+		ctx.Header("X-RateLimit-Limit", fmt.Sprintf("%d", config.Limit))
+		ctx.Header("X-RateLimit-Remaining", fmt.Sprintf("%d", max(0, config.Limit-bucket.count)))
+
+		if bucket.count > config.Limit {
+			ctx.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{"error": "rate limit exceeded"})
+			return
+		}
+		ctx.Next()
+	}
+}
+
+func max(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
+}

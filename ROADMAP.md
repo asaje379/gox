@@ -52,7 +52,7 @@ Convention de statut:
 - [x] Phase 2 - Health checks et readiness.
 - [x] Phase 3 - Authentification.
 - [x] Phase 4 - RBAC et permissions.
-- [ ] Phase 5 - Securite de base.
+- [x] Phase 5 - Securite de base.
 - [ ] Phase 6 - Swagger protege.
 - [ ] Phase 7 - Generateur model et CRUD.
 - [ ] Phase 8 - Admin HTMX minimal.
@@ -265,34 +265,43 @@ Validation de fin de phase:
 
 ## Phase 5 - Securite de base
 
+Statut: [x] termine et valide
+
 Priorite: haute
 
 Objectif: activer des defaults raisonnables sans compliquer le developpement local.
 
 Livrables:
 
-- Security headers type Helmet.
-- CORS configurable.
-- Rate limiting global.
-- Rate limiting login.
-- Rate limiting OTP.
-- Request ID.
-- Recovery avec masquage des erreurs en production.
-- Table `error_logs` pour erreurs 500 et panic.
+- [x] Security headers type Helmet.
+- [x] CORS configurable.
+- [x] Rate limiting global.
+- [x] Rate limiting login.
+- [x] Rate limiting OTP.
+- [x] Request ID.
+- [x] Recovery avec masquage des erreurs en production.
+- [x] Table `error_logs` pour erreurs 500 et panic.
 
 Taches:
 
-- [ ] Ajouter middlewares `security_headers`, `cors`, `rate_limit`, `recovery`.
-- [ ] Ajouter configuration env.
-- [ ] Ajouter module `error_logs`.
-- [ ] Capturer stack trace, route, methode, request ID et user si disponible.
-- [ ] Masquer headers et payloads sensibles.
+- [x] Ajouter middlewares `security_headers`, `cors`, `rate_limit`, `recovery`.
+- [x] Ajouter configuration env.
+- [x] Ajouter module `error_logs`.
+- [x] Capturer stack trace, route, methode, request ID et user si disponible.
+- [x] Masquer headers et payloads sensibles.
 
 Critere d'acceptation:
 
-- Une panic retourne une erreur propre au client.
-- L'erreur est persistee dans `error_logs`.
-- Les headers de securite attendus sont presents.
+- [x] Une panic retourne une erreur propre au client.
+- [x] L'erreur est persistee dans `error_logs`.
+- [x] Les headers de securite attendus sont presents.
+
+Validation de fin de phase:
+
+- [x] Roadmap mise a jour.
+- [x] Tests ecrits ou ajustes.
+- [x] Tests executes.
+- [x] Commit cree.
 
 ## Phase 6 - Swagger protege
 

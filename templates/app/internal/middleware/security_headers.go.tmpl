@@ -1,0 +1,15 @@
+package middleware
+
+import "github.com/gin-gonic/gin"
+
+func SecurityHeaders() gin.HandlerFunc {
+	return func(ctx *gin.Context) {
+		ctx.Header("X-Content-Type-Options", "nosniff")
+		ctx.Header("X-Frame-Options", "DENY")
+		ctx.Header("Referrer-Policy", "no-referrer")
+		ctx.Header("X-XSS-Protection", "0")
+		ctx.Header("Permissions-Policy", "geolocation=(), microphone=(), camera=()")
+		ctx.Header("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'")
+		ctx.Next()
+	}
+}

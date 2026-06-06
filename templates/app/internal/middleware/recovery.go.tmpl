@@ -1,0 +1,58 @@
+package middleware
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"runtime/debug"
+
+	"github.com/gin-gonic/gin"
+)
+
+type ErrorRecorder interface {
+	Record(context.Context, ErrorRecord) error
+}
+
+type ErrorRecord struct {
+	Message    string
+	StackTrace string
+	Route      string
+	Method     string
+	RequestID  string
+	UserID     string
+	Env        string
+}
+
+func Recovery(logger *slog.Logger, recorder ErrorRecorder, env string) gin.HandlerFunc {
+	return func(ctx *gin.Context) {
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				record := ErrorRecord{
+					Message:    fmt.Sprint(recovered),
+					StackTrace: string(debug.Stack()),
+					Route:      ctx.FullPath(),
+					Method:     ctx.Request.Method,
+					RequestID:  ctx.GetString("request_id"),
+					Env:        env,
+				}
+				if user, ok := CurrentUser(ctx); ok {
+					record.UserID = user.ID
+				}
+				if recorder != nil {
+					_ = recorder.Record(ctx.Request.Context(), record)
+				}
+				if logger != nil {
+					logger.Error("panic recovered", "error", record.Message, "request_id", record.RequestID)
+				}
+
+				message := "internal server error"
+				if env != "production" {
+					message = record.Message
+				}
+				ctx.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": message})
+			}
+		}()
+		ctx.Next()
+	}
+}

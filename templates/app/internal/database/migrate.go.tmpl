@@ -2,6 +2,7 @@ package database
 
 import (
 	"{{ .ModulePath }}/internal/modules/auth"
+	"{{ .ModulePath }}/internal/modules/errorlog"
 	"{{ .ModulePath }}/internal/modules/rbac"
 
 	"gorm.io/gorm"
@@ -9,6 +10,9 @@ import (
 
 func Migrate(db *gorm.DB) error {
 	if err := auth.AutoMigrate(db); err != nil {
+		return err
+	}
+	if err := errorlog.AutoMigrate(db); err != nil {
 		return err
 	}
 	return rbac.AutoMigrate(db)

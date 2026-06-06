@@ -1,0 +1,28 @@
+package errorlog
+
+import (
+	"context"
+	"testing"
+
+	"{{ .ModulePath }}/internal/middleware"
+)
+
+func TestMemoryRecorder(t *testing.T) {
+	recorder := NewMemoryRecorder()
+	err := recorder.Record(context.Background(), middleware.ErrorRecord{
+		Message:   "boom",
+		Route:     "/panic",
+		Method:    "GET",
+		RequestID: "req-1",
+		Env:       "test",
+	})
+	if err != nil {
+		t.Fatalf("Record returned error: %v", err)
+	}
+	if len(recorder.Records) != 1 {
+		t.Fatalf("expected one record, got %d", len(recorder.Records))
+	}
+	if recorder.Records[0].RequestID != "req-1" {
+		t.Fatalf("expected request id to be recorded: %+v", recorder.Records[0])
+	}
+}

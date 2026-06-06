@@ -1,0 +1,16 @@
+package errorlog
+
+import "time"
+
+type ErrorLog struct {
+	ID         string    `json:"id" gorm:"primaryKey;size:32"`
+	Message    string    `json:"message"`
+	StackTrace string    `json:"stack_trace" gorm:"type:text"`
+	Route      string    `json:"route"`
+	Method     string    `json:"method"`
+	RequestID  string    `json:"request_id" gorm:"index"`
+	UserID     string    `json:"user_id" gorm:"index"`
+	Env        string    `json:"env"`
+	Resolved   bool      `json:"resolved"`
+	CreatedAt  time.Time `json:"created_at"`
+}

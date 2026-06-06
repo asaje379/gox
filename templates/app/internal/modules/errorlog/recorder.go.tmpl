@@ -1,0 +1,77 @@
+package errorlog
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"fmt"
+	"sync"
+	"time"
+
+	"{{ .ModulePath }}/internal/middleware"
+
+	"gorm.io/gorm"
+)
+
+type Recorder interface {
+	Record(context.Context, middleware.ErrorRecord) error
+}
+
+func AutoMigrate(db *gorm.DB) error {
+	return db.AutoMigrate(&ErrorLog{})
+}
+
+type GormRecorder struct {
+	db *gorm.DB
+}
+
+func NewGormRecorder(db *gorm.DB) *GormRecorder {
+	return &GormRecorder{db: db}
+}
+
+func (r *GormRecorder) Record(ctx context.Context, record middleware.ErrorRecord) error {
+	return r.db.WithContext(ctx).Create(&ErrorLog{
+		ID:         randomID(),
+		Message:    record.Message,
+		StackTrace: record.StackTrace,
+		Route:      record.Route,
+		Method:     record.Method,
+		RequestID:  record.RequestID,
+		UserID:     record.UserID,
+		Env:        record.Env,
+	}).Error
+}
+
+type MemoryRecorder struct {
+	mu      sync.Mutex
+	Records []ErrorLog
+}
+
+func NewMemoryRecorder() *MemoryRecorder {
+	return &MemoryRecorder{}
+}
+
+func (r *MemoryRecorder) Record(_ context.Context, record middleware.ErrorRecord) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	r.Records = append(r.Records, ErrorLog{
+		ID:         randomID(),
+		Message:    record.Message,
+		StackTrace: record.StackTrace,
+		Route:      record.Route,
+		Method:     record.Method,
+		RequestID:  record.RequestID,
+		UserID:     record.UserID,
+		Env:        record.Env,
+	})
+	return nil
+}
+
+func randomID() string {
+	var bytes [16]byte
+	if _, err := rand.Read(bytes[:]); err != nil {
+		return fmt.Sprintf("%d", time.Now().UnixNano())
+	}
+	return hex.EncodeToString(bytes[:])
+}

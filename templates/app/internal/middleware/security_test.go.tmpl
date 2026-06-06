@@ -1,0 +1,99 @@
+package middleware
+
+import (
+	"context"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/gin-gonic/gin"
+)
+
+func TestSecurityHeaders(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.Use(SecurityHeaders())
+	router.GET("/", func(ctx *gin.Context) {
+		ctx.Status(http.StatusNoContent)
+	})
+
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/", nil))
+
+	if response.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatal("expected security header")
+	}
+}
+
+func TestCORSPreflight(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.Use(CORS([]string{"https://app.test"}))
+
+	request := httptest.NewRequest(http.MethodOptions, "/", nil)
+	request.Header.Set("Origin", "https://app.test")
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, request)
+
+	if response.Code != http.StatusNoContent {
+		t.Fatalf("expected preflight status 204, got %d", response.Code)
+	}
+	if response.Header().Get("Access-Control-Allow-Origin") != "https://app.test" {
+		t.Fatal("expected allowed origin")
+	}
+}
+
+func TestRateLimit(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.Use(RateLimit(RateLimitConfig{Name: "test", Limit: 1, Window: MinuteWindow, KeyPrefix: "test-rate"}))
+	router.GET("/", func(ctx *gin.Context) {
+		ctx.Status(http.StatusNoContent)
+	})
+
+	first := httptest.NewRecorder()
+	router.ServeHTTP(first, httptest.NewRequest(http.MethodGet, "/", nil))
+	if first.Code != http.StatusNoContent {
+		t.Fatalf("expected first request status 204, got %d", first.Code)
+	}
+
+	second := httptest.NewRecorder()
+	router.ServeHTTP(second, httptest.NewRequest(http.MethodGet, "/", nil))
+	if second.Code != http.StatusTooManyRequests {
+		t.Fatalf("expected second request status 429, got %d", second.Code)
+	}
+}
+
+func TestRecoveryRecordsPanic(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	recorder := &memoryErrorRecorder{}
+	router := gin.New()
+	router.Use(RequestID())
+	router.Use(Recovery(slog.Default(), recorder, "production"))
+	router.GET("/panic", func(ctx *gin.Context) {
+		panic("boom")
+	})
+
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/panic", nil))
+
+	if response.Code != http.StatusInternalServerError {
+		t.Fatalf("expected status 500, got %d", response.Code)
+	}
+	if len(recorder.records) != 1 {
+		t.Fatalf("expected one recorded error, got %d", len(recorder.records))
+	}
+	if recorder.records[0].Message != "boom" {
+		t.Fatalf("expected recorded panic message, got %+v", recorder.records[0])
+	}
+}
+
+type memoryErrorRecorder struct {
+	records []ErrorRecord
+}
+
+func (r *memoryErrorRecorder) Record(_ context.Context, record ErrorRecord) error {
+	r.records = append(r.records, record)
+	return nil
+}

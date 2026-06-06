@@ -11,6 +11,7 @@ import (
 	"{{ .ModulePath }}/internal/health"
 	"{{ .ModulePath }}/internal/middleware"
 	"{{ .ModulePath }}/internal/modules/auth"
+	"{{ .ModulePath }}/internal/modules/errorlog"
 	"{{ .ModulePath }}/internal/modules/rbac"
 )
 
@@ -18,8 +19,20 @@ func NewRouter(db *gorm.DB, logger *slog.Logger, cfg config.Config) *gin.Engine 
 	gin.SetMode(gin.ReleaseMode)
 
 	router := gin.New()
-	router.Use(gin.Recovery())
+	var errorRecorder errorlog.Recorder = errorlog.NewMemoryRecorder()
+	if db != nil {
+		errorRecorder = errorlog.NewGormRecorder(db)
+	}
+	router.Use(middleware.Recovery(logger, errorRecorder, cfg.AppEnv))
 	router.Use(middleware.RequestID())
+	router.Use(middleware.SecurityHeaders())
+	router.Use(middleware.CORS(cfg.CORSAllowedOrigins))
+	router.Use(middleware.RateLimit(middleware.RateLimitConfig{
+		Name:      "global",
+		Limit:     cfg.GlobalRateLimitPerMinute,
+		Window:    middleware.MinuteWindow,
+		KeyPrefix: "global",
+	}))
 
 	healthRegistry := health.NewRegistry()
 	if db != nil {
@@ -46,7 +59,14 @@ func NewRouter(db *gorm.DB, logger *slog.Logger, cfg config.Config) *gin.Engine 
 	}
 	authService := auth.NewService(authRepository, cfg)
 	authHandler := auth.NewHandler(authService)
-	auth.RegisterRoutes(router.Group("/api/auth"), authHandler)
+	authGroup := router.Group("/api/auth")
+	authGroup.Use(middleware.RateLimit(middleware.RateLimitConfig{
+		Name:      "login",
+		Limit:     cfg.LoginRateLimitPerMinute,
+		Window:    middleware.MinuteWindow,
+		KeyPrefix: "login",
+	}))
+	auth.RegisterRoutes(authGroup, authHandler)
 
 	authenticated := router.Group("/api")
 	authenticated.Use(middleware.Auth(authService))
