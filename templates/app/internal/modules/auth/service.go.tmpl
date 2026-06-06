@@ -1,0 +1,233 @@
+package auth
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"strings"
+	"time"
+
+	"{{ .ModulePath }}/internal/config"
+)
+
+var ErrInvalidCredentials = errors.New("invalid credentials")
+
+type RegisterInput struct {
+	Name     string
+	Email    string
+	Password string
+}
+
+type LoginInput struct {
+	Email    string
+	Password string
+}
+
+type ResetTokenResult struct {
+	Token string `json:"token,omitempty"`
+}
+
+type TokenPair struct {
+	AccessToken  string       `json:"access_token"`
+	RefreshToken string       `json:"refresh_token"`
+	User         UserResponse `json:"user"`
+}
+
+type UserResponse struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Email   string `json:"email"`
+	IsAdmin bool   `json:"is_admin"`
+}
+
+type Service struct {
+	repository Repository
+	jwt        *JWTManager
+	refreshTTL time.Duration
+}
+
+func NewService(repository Repository, cfg config.Config) *Service {
+	accessTTL, err := time.ParseDuration(cfg.AccessTTL)
+	if err != nil {
+		accessTTL = 15 * time.Minute
+	}
+	refreshTTL, err := time.ParseDuration(cfg.RefreshTTL)
+	if err != nil {
+		refreshTTL = 7 * 24 * time.Hour
+	}
+
+	return &Service{
+		repository: repository,
+		jwt:        NewJWTManager(cfg.JWTSecret, accessTTL),
+		refreshTTL: refreshTTL,
+	}
+}
+
+func (s *Service) Register(ctx context.Context, input RegisterInput) (TokenPair, error) {
+	if strings.TrimSpace(input.Email) == "" || input.Password == "" {
+		return TokenPair{}, ErrInvalidCredentials
+	}
+
+	hash, err := HashPassword(input.Password)
+	if err != nil {
+		return TokenPair{}, err
+	}
+
+	user := &User{
+		Name:         strings.TrimSpace(input.Name),
+		Email:        normalizeEmail(input.Email),
+		PasswordHash: hash,
+	}
+	if user.Name == "" {
+		user.Name = user.Email
+	}
+
+	if err := s.repository.CreateUser(ctx, user); err != nil {
+		return TokenPair{}, err
+	}
+
+	return s.issueTokens(ctx, *user)
+}
+
+func (s *Service) Login(ctx context.Context, input LoginInput) (TokenPair, error) {
+	user, err := s.repository.FindUserByEmail(ctx, input.Email)
+	if err != nil {
+		return TokenPair{}, ErrInvalidCredentials
+	}
+	if !CheckPassword(user.PasswordHash, input.Password) {
+		return TokenPair{}, ErrInvalidCredentials
+	}
+	return s.issueTokens(ctx, *user)
+}
+
+func (s *Service) Refresh(ctx context.Context, refreshToken string) (TokenPair, error) {
+	hash := hashToken(refreshToken)
+	stored, err := s.repository.FindRefreshTokenByHash(ctx, hash)
+	if err != nil || stored.RevokedAt != nil || time.Now().After(stored.ExpiresAt) {
+		return TokenPair{}, ErrInvalidCredentials
+	}
+
+	user, err := s.repository.FindUserByID(ctx, stored.UserID)
+	if err != nil {
+		return TokenPair{}, ErrInvalidCredentials
+	}
+	return s.issueTokens(ctx, *user)
+}
+
+func (s *Service) Logout(ctx context.Context, refreshToken string) error {
+	return s.repository.RevokeRefreshToken(ctx, hashToken(refreshToken))
+}
+
+func (s *Service) ForgotPassword(ctx context.Context, email string) (ResetTokenResult, error) {
+	user, err := s.repository.FindUserByEmail(ctx, email)
+	if err != nil {
+		return ResetTokenResult{}, nil
+	}
+
+	token := opaqueToken()
+	if err := s.repository.CreatePasswordReset(ctx, &PasswordReset{
+		UserID:    user.ID,
+		TokenHash: hashToken(token),
+		ExpiresAt: time.Now().UTC().Add(time.Hour),
+	}); err != nil {
+		return ResetTokenResult{}, err
+	}
+	return ResetTokenResult{Token: token}, nil
+}
+
+func (s *Service) ResetPassword(ctx context.Context, token, password string) error {
+	if token == "" || password == "" {
+		return ErrInvalidCredentials
+	}
+
+	reset, err := s.repository.FindPasswordResetByHash(ctx, hashToken(token))
+	if err != nil || reset.UsedAt != nil || time.Now().After(reset.ExpiresAt) {
+		return ErrInvalidCredentials
+	}
+
+	hash, err := HashPassword(password)
+	if err != nil {
+		return err
+	}
+	if err := s.repository.UpdateUserPassword(ctx, reset.UserID, hash); err != nil {
+		return err
+	}
+	return s.repository.MarkPasswordResetUsed(ctx, hashToken(token))
+}
+
+func (s *Service) CreateEmailVerification(ctx context.Context, userID string) (string, error) {
+	token := opaqueToken()
+	if err := s.repository.CreateEmailVerification(ctx, &EmailVerification{
+		UserID:    userID,
+		TokenHash: hashToken(token),
+		ExpiresAt: time.Now().UTC().Add(24 * time.Hour),
+	}); err != nil {
+		return "", err
+	}
+	return token, nil
+}
+
+func (s *Service) VerifyEmail(ctx context.Context, token string) error {
+	verification, err := s.repository.FindEmailVerificationByHash(ctx, hashToken(token))
+	if err != nil || verification.UsedAt != nil || time.Now().After(verification.ExpiresAt) {
+		return ErrInvalidCredentials
+	}
+	if err := s.repository.MarkEmailVerified(ctx, verification.UserID); err != nil {
+		return err
+	}
+	return s.repository.MarkEmailVerificationUsed(ctx, hashToken(token))
+}
+
+func (s *Service) AuthenticateToken(token string) (*User, error) {
+	claims, err := s.jwt.Parse(token)
+	if err != nil {
+		return nil, err
+	}
+	return s.repository.FindUserByID(context.Background(), claims.Subject)
+}
+
+func (s *Service) issueTokens(ctx context.Context, user User) (TokenPair, error) {
+	accessToken, err := s.jwt.Generate(user)
+	if err != nil {
+		return TokenPair{}, err
+	}
+
+	refreshToken := opaqueToken()
+	if err := s.repository.CreateRefreshToken(ctx, &RefreshToken{
+		UserID:    user.ID,
+		TokenHash: hashToken(refreshToken),
+		ExpiresAt: time.Now().UTC().Add(s.refreshTTL),
+	}); err != nil {
+		return TokenPair{}, err
+	}
+
+	return TokenPair{
+		AccessToken:  accessToken,
+		RefreshToken: refreshToken,
+		User:         NewUserResponse(user),
+	}, nil
+}
+
+func NewUserResponse(user User) UserResponse {
+	return UserResponse{
+		ID:      user.ID,
+		Name:    user.Name,
+		Email:   user.Email,
+		IsAdmin: user.IsAdmin,
+	}
+}
+
+func opaqueToken() string {
+	var bytes [32]byte
+	if _, err := rand.Read(bytes[:]); err != nil {
+		return randomID()
+	}
+	return hex.EncodeToString(bytes[:])
+}
+
+func hashToken(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:])
+}

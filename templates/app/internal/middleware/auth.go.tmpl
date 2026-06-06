@@ -1,0 +1,55 @@
+package middleware
+
+import (
+	"net/http"
+	"strings"
+
+	"github.com/gin-gonic/gin"
+
+	"{{ .ModulePath }}/internal/modules/auth"
+)
+
+const UserContextKey = "auth_user"
+
+type Authenticator interface {
+	AuthenticateToken(token string) (*auth.User, error)
+}
+
+func Auth(authenticator Authenticator) gin.HandlerFunc {
+	return func(ctx *gin.Context) {
+		token := bearerToken(ctx.GetHeader("Authorization"))
+		if token == "" {
+			ctx.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "missing bearer token"})
+			return
+		}
+
+		user, err := authenticator.AuthenticateToken(token)
+		if err != nil {
+			ctx.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "invalid bearer token"})
+			return
+		}
+
+		ctx.Set(UserContextKey, user)
+		ctx.Next()
+	}
+}
+
+func CurrentUser(ctx *gin.Context) (*auth.User, bool) {
+	value, ok := ctx.Get(UserContextKey)
+	if !ok {
+		return nil, false
+	}
+	user, ok := value.(*auth.User)
+	return user, ok
+}
+
+func bearerToken(header string) string {
+	if header == "" {
+		return ""
+	}
+	parts := strings.SplitN(header, " ", 2)
+	if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
+		return ""
+	}
+	return strings.TrimSpace(parts[1])
+}

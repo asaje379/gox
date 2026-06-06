@@ -1,0 +1,327 @@
+package auth
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"sync"
+	"time"
+
+	"gorm.io/gorm"
+)
+
+var ErrNotFound = errors.New("not found")
+
+type Repository interface {
+	CreateUser(context.Context, *User) error
+	FindUserByEmail(context.Context, string) (*User, error)
+	FindUserByID(context.Context, string) (*User, error)
+	CreateRefreshToken(context.Context, *RefreshToken) error
+	FindRefreshTokenByHash(context.Context, string) (*RefreshToken, error)
+	RevokeRefreshToken(context.Context, string) error
+	UpdateUserPassword(context.Context, string, string) error
+	MarkEmailVerified(context.Context, string) error
+	CreatePasswordReset(context.Context, *PasswordReset) error
+	FindPasswordResetByHash(context.Context, string) (*PasswordReset, error)
+	MarkPasswordResetUsed(context.Context, string) error
+	CreateEmailVerification(context.Context, *EmailVerification) error
+	FindEmailVerificationByHash(context.Context, string) (*EmailVerification, error)
+	MarkEmailVerificationUsed(context.Context, string) error
+}
+
+func AutoMigrate(db *gorm.DB) error {
+	return db.AutoMigrate(&User{}, &RefreshToken{}, &PasswordReset{}, &EmailVerification{})
+}
+
+type GormRepository struct {
+	db *gorm.DB
+}
+
+func NewGormRepository(db *gorm.DB) *GormRepository {
+	return &GormRepository{db: db}
+}
+
+func (r *GormRepository) CreateUser(ctx context.Context, user *User) error {
+	return r.db.WithContext(ctx).Create(user).Error
+}
+
+func (r *GormRepository) FindUserByEmail(ctx context.Context, email string) (*User, error) {
+	var user User
+	err := r.db.WithContext(ctx).Where("email = ?", normalizeEmail(email)).First(&user).Error
+	return userOrNotFound(&user, err)
+}
+
+func (r *GormRepository) FindUserByID(ctx context.Context, id string) (*User, error) {
+	var user User
+	err := r.db.WithContext(ctx).Where("id = ?", id).First(&user).Error
+	return userOrNotFound(&user, err)
+}
+
+func (r *GormRepository) CreateRefreshToken(ctx context.Context, token *RefreshToken) error {
+	return r.db.WithContext(ctx).Create(token).Error
+}
+
+func (r *GormRepository) FindRefreshTokenByHash(ctx context.Context, hash string) (*RefreshToken, error) {
+	var token RefreshToken
+	err := r.db.WithContext(ctx).Where("token_hash = ?", hash).First(&token).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrNotFound
+	}
+	return &token, err
+}
+
+func (r *GormRepository) RevokeRefreshToken(ctx context.Context, hash string) error {
+	return r.db.WithContext(ctx).Model(&RefreshToken{}).Where("token_hash = ?", hash).Update("revoked_at", gorm.Expr("NOW()")).Error
+}
+
+func (r *GormRepository) UpdateUserPassword(ctx context.Context, userID, passwordHash string) error {
+	return r.db.WithContext(ctx).Model(&User{}).Where("id = ?", userID).Update("password_hash", passwordHash).Error
+}
+
+func (r *GormRepository) MarkEmailVerified(ctx context.Context, userID string) error {
+	return r.db.WithContext(ctx).Model(&User{}).Where("id = ?", userID).Update("email_verified_at", gorm.Expr("NOW()")).Error
+}
+
+func (r *GormRepository) CreatePasswordReset(ctx context.Context, reset *PasswordReset) error {
+	return r.db.WithContext(ctx).Create(reset).Error
+}
+
+func (r *GormRepository) FindPasswordResetByHash(ctx context.Context, hash string) (*PasswordReset, error) {
+	var reset PasswordReset
+	err := r.db.WithContext(ctx).Where("token_hash = ?", hash).First(&reset).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrNotFound
+	}
+	return &reset, err
+}
+
+func (r *GormRepository) MarkPasswordResetUsed(ctx context.Context, hash string) error {
+	return r.db.WithContext(ctx).Model(&PasswordReset{}).Where("token_hash = ?", hash).Update("used_at", gorm.Expr("NOW()")).Error
+}
+
+func (r *GormRepository) CreateEmailVerification(ctx context.Context, verification *EmailVerification) error {
+	return r.db.WithContext(ctx).Create(verification).Error
+}
+
+func (r *GormRepository) FindEmailVerificationByHash(ctx context.Context, hash string) (*EmailVerification, error) {
+	var verification EmailVerification
+	err := r.db.WithContext(ctx).Where("token_hash = ?", hash).First(&verification).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrNotFound
+	}
+	return &verification, err
+}
+
+func (r *GormRepository) MarkEmailVerificationUsed(ctx context.Context, hash string) error {
+	return r.db.WithContext(ctx).Model(&EmailVerification{}).Where("token_hash = ?", hash).Update("used_at", gorm.Expr("NOW()")).Error
+}
+
+func userOrNotFound(user *User, err error) (*User, error) {
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrNotFound
+	}
+	return user, err
+}
+
+type MemoryRepository struct {
+	mu            sync.RWMutex
+	usersByID     map[string]*User
+	usersByEmail  map[string]*User
+	refreshTokens map[string]*RefreshToken
+	passwordResets     map[string]*PasswordReset
+	emailVerifications map[string]*EmailVerification
+}
+
+func NewMemoryRepository() *MemoryRepository {
+	return &MemoryRepository{
+		usersByID:     map[string]*User{},
+		usersByEmail:  map[string]*User{},
+		refreshTokens: map[string]*RefreshToken{},
+		passwordResets:     map[string]*PasswordReset{},
+		emailVerifications: map[string]*EmailVerification{},
+	}
+}
+
+func (r *MemoryRepository) CreateUser(_ context.Context, user *User) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if user.ID == "" {
+		user.ID = randomID()
+	}
+	user.Email = normalizeEmail(user.Email)
+	if _, exists := r.usersByEmail[user.Email]; exists {
+		return errors.New("email already exists")
+	}
+
+	copy := *user
+	r.usersByID[user.ID] = &copy
+	r.usersByEmail[user.Email] = &copy
+	return nil
+}
+
+func (r *MemoryRepository) FindUserByEmail(_ context.Context, email string) (*User, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
+	user, ok := r.usersByEmail[normalizeEmail(email)]
+	if !ok {
+		return nil, ErrNotFound
+	}
+	copy := *user
+	return &copy, nil
+}
+
+func (r *MemoryRepository) FindUserByID(_ context.Context, id string) (*User, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
+	user, ok := r.usersByID[id]
+	if !ok {
+		return nil, ErrNotFound
+	}
+	copy := *user
+	return &copy, nil
+}
+
+func (r *MemoryRepository) CreateRefreshToken(_ context.Context, token *RefreshToken) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if token.ID == "" {
+		token.ID = randomID()
+	}
+	copy := *token
+	r.refreshTokens[token.TokenHash] = &copy
+	return nil
+}
+
+func (r *MemoryRepository) FindRefreshTokenByHash(_ context.Context, hash string) (*RefreshToken, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
+	token, ok := r.refreshTokens[hash]
+	if !ok {
+		return nil, ErrNotFound
+	}
+	copy := *token
+	return &copy, nil
+}
+
+func (r *MemoryRepository) RevokeRefreshToken(_ context.Context, hash string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	token, ok := r.refreshTokens[hash]
+	if !ok {
+		return ErrNotFound
+	}
+	now := token.ExpiresAt
+	token.RevokedAt = &now
+	return nil
+}
+
+func (r *MemoryRepository) UpdateUserPassword(_ context.Context, userID, passwordHash string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	user, ok := r.usersByID[userID]
+	if !ok {
+		return ErrNotFound
+	}
+	user.PasswordHash = passwordHash
+	r.usersByEmail[user.Email] = user
+	return nil
+}
+
+func (r *MemoryRepository) MarkEmailVerified(_ context.Context, userID string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	user, ok := r.usersByID[userID]
+	if !ok {
+		return ErrNotFound
+	}
+	now := time.Now().UTC()
+	user.EmailVerifiedAt = &now
+	r.usersByEmail[user.Email] = user
+	return nil
+}
+
+func (r *MemoryRepository) CreatePasswordReset(_ context.Context, reset *PasswordReset) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if reset.ID == "" {
+		reset.ID = randomID()
+	}
+	copy := *reset
+	r.passwordResets[reset.TokenHash] = &copy
+	return nil
+}
+
+func (r *MemoryRepository) FindPasswordResetByHash(_ context.Context, hash string) (*PasswordReset, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
+	reset, ok := r.passwordResets[hash]
+	if !ok {
+		return nil, ErrNotFound
+	}
+	copy := *reset
+	return &copy, nil
+}
+
+func (r *MemoryRepository) MarkPasswordResetUsed(_ context.Context, hash string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	reset, ok := r.passwordResets[hash]
+	if !ok {
+		return ErrNotFound
+	}
+	now := time.Now().UTC()
+	reset.UsedAt = &now
+	return nil
+}
+
+func (r *MemoryRepository) CreateEmailVerification(_ context.Context, verification *EmailVerification) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if verification.ID == "" {
+		verification.ID = randomID()
+	}
+	copy := *verification
+	r.emailVerifications[verification.TokenHash] = &copy
+	return nil
+}
+
+func (r *MemoryRepository) FindEmailVerificationByHash(_ context.Context, hash string) (*EmailVerification, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
+	verification, ok := r.emailVerifications[hash]
+	if !ok {
+		return nil, ErrNotFound
+	}
+	copy := *verification
+	return &copy, nil
+}
+
+func (r *MemoryRepository) MarkEmailVerificationUsed(_ context.Context, hash string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	verification, ok := r.emailVerifications[hash]
+	if !ok {
+		return ErrNotFound
+	}
+	now := time.Now().UTC()
+	verification.UsedAt = &now
+	return nil
+}
+
+func normalizeEmail(email string) string {
+	return strings.ToLower(strings.TrimSpace(email))
+}

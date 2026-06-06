@@ -6,6 +6,9 @@ type Config struct {
 	AppEnv      string
 	AppAddr     string
 	DatabaseURL string
+	JWTSecret   string
+	AccessTTL   string
+	RefreshTTL  string
 }
 
 func Load() Config {
@@ -13,6 +16,9 @@ func Load() Config {
 		AppEnv:      env("APP_ENV", "local"),
 		AppAddr:     env("APP_ADDR", ":8080"),
 		DatabaseURL: env("DATABASE_URL", "postgres://gox:gox@localhost:5432/{{ .AppName }}?sslmode=disable"),
+		JWTSecret:   env("JWT_SECRET", "change-me-in-production"),
+		AccessTTL:   env("JWT_ACCESS_TTL", "15m"),
+		RefreshTTL:  env("JWT_REFRESH_TTL", "168h"),
 	}
 }
 

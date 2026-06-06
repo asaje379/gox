@@ -5,10 +5,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"{{ .ModulePath }}/internal/config"
 )
 
 func TestRootRoute(t *testing.T) {
-	router := NewRouter(nil, slog.Default())
+	router := NewRouter(nil, slog.Default(), config.Load())
 
 	request := httptest.NewRequest(http.MethodGet, "/", nil)
 	response := httptest.NewRecorder()
@@ -20,7 +22,7 @@ func TestRootRoute(t *testing.T) {
 }
 
 func TestHealthRoutes(t *testing.T) {
-	router := NewRouter(nil, slog.Default())
+	router := NewRouter(nil, slog.Default(), config.Load())
 
 	for _, path := range []string{"/healthz", "/readyz", "/admin/system/health"} {
 		request := httptest.NewRequest(http.MethodGet, path, nil)

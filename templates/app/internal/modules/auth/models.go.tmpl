@@ -1,0 +1,84 @@
+package auth
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"fmt"
+	"time"
+
+	"gorm.io/gorm"
+)
+
+type User struct {
+	ID              string     `json:"id" gorm:"primaryKey;size:32"`
+	Name            string     `json:"name"`
+	Email           string     `json:"email" gorm:"uniqueIndex;not null"`
+	PasswordHash    string     `json:"-" gorm:"not null"`
+	IsAdmin         bool       `json:"is_admin"`
+	EmailVerifiedAt *time.Time `json:"email_verified_at"`
+	CreatedAt       time.Time  `json:"created_at"`
+	UpdatedAt       time.Time  `json:"updated_at"`
+}
+
+func (u *User) BeforeCreate(*gorm.DB) error {
+	if u.ID == "" {
+		u.ID = randomID()
+	}
+	return nil
+}
+
+type RefreshToken struct {
+	ID        string     `gorm:"primaryKey;size:32"`
+	UserID    string     `gorm:"index;not null"`
+	TokenHash string     `gorm:"uniqueIndex;not null"`
+	ExpiresAt time.Time  `gorm:"not null"`
+	RevokedAt *time.Time
+	CreatedAt time.Time
+}
+
+func (t *RefreshToken) BeforeCreate(*gorm.DB) error {
+	if t.ID == "" {
+		t.ID = randomID()
+	}
+	return nil
+}
+
+type PasswordReset struct {
+	ID        string    `gorm:"primaryKey;size:32"`
+	UserID    string    `gorm:"index;not null"`
+	TokenHash string    `gorm:"uniqueIndex;not null"`
+	ExpiresAt time.Time `gorm:"not null"`
+	UsedAt    *time.Time
+	CreatedAt time.Time
+}
+
+func (p *PasswordReset) BeforeCreate(*gorm.DB) error {
+	if p.ID == "" {
+		p.ID = randomID()
+	}
+	return nil
+}
+
+type EmailVerification struct {
+	ID        string    `gorm:"primaryKey;size:32"`
+	UserID    string    `gorm:"index;not null"`
+	TokenHash string    `gorm:"uniqueIndex;not null"`
+	ExpiresAt time.Time `gorm:"not null"`
+	UsedAt    *time.Time
+	CreatedAt time.Time
+}
+
+func (e *EmailVerification) BeforeCreate(*gorm.DB) error {
+	if e.ID == "" {
+		e.ID = randomID()
+	}
+	return nil
+}
+
+func randomID() string {
+	var bytes [16]byte
+	if _, err := rand.Read(bytes[:]); err != nil {
+		return fmt.Sprintf("%d", time.Now().UnixNano())
+	}
+	return hex.EncodeToString(bytes[:])
+}

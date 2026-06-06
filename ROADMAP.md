@@ -50,7 +50,7 @@ Convention de statut:
 - [x] Phase 0 - Fondations du repo.
 - [x] Phase 1 - `create app` minimal compilable.
 - [x] Phase 2 - Health checks et readiness.
-- [ ] Phase 3 - Authentification.
+- [x] Phase 3 - Authentification.
 - [ ] Phase 4 - RBAC et permissions.
 - [ ] Phase 5 - Securite de base.
 - [ ] Phase 6 - Swagger protege.
@@ -186,37 +186,46 @@ Validation de fin de phase:
 
 ## Phase 3 - Authentification
 
+Statut: [x] termine et valide
+
 Priorite: haute
 
 Objectif: fournir une auth prete a l'emploi dans chaque app generee.
 
 Livrables:
 
-- Module `internal/modules/auth`.
-- Modele user minimal.
-- Inscription.
-- Login email/mot de passe.
-- JWT access token.
-- Refresh token.
-- Logout par revocation.
-- Mot de passe oublie.
-- Reset password.
-- Verification email.
-- Commande `gox create admin-user`.
+- [x] Module `internal/modules/auth`.
+- [x] Modele user minimal.
+- [x] Inscription.
+- [x] Login email/mot de passe.
+- [x] JWT access token.
+- [x] Refresh token.
+- [x] Logout par revocation.
+- [x] Mot de passe oublie.
+- [x] Reset password.
+- [x] Verification email.
+- [x] Commande `gox create admin-user`.
 
 Taches:
 
-- [ ] Ajouter tables `users`, `refresh_tokens`, `password_resets`, `email_verifications`.
-- [ ] Ajouter helpers JWT.
-- [ ] Ajouter hash password bcrypt ou argon2id.
-- [ ] Ajouter handlers auth.
-- [ ] Ajouter middleware auth.
-- [ ] Ajouter tests handlers et services.
+- [x] Ajouter tables `users`, `refresh_tokens`, `password_resets`, `email_verifications`.
+- [x] Ajouter helpers JWT.
+- [x] Ajouter hash password bcrypt ou argon2id.
+- [x] Ajouter handlers auth.
+- [x] Ajouter middleware auth.
+- [x] Ajouter tests handlers et services.
 
 Critere d'acceptation:
 
-- Un utilisateur peut s'inscrire, se connecter, rafraichir son token et se deconnecter.
-- Un super utilisateur peut etre cree via CLI.
+- [x] Un utilisateur peut s'inscrire, se connecter, rafraichir son token et se deconnecter.
+- [x] Un super utilisateur peut etre cree via CLI.
+
+Validation de fin de phase:
+
+- [x] Roadmap mise a jour.
+- [x] Tests ecrits ou ajustes.
+- [x] Tests executes.
+- [x] Commit cree.
 
 ## Phase 4 - RBAC et permissions
 

@@ -1,0 +1,119 @@
+package auth
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"{{ .ModulePath }}/internal/config"
+)
+
+func TestRegisterLoginRefreshLogout(t *testing.T) {
+	service := NewService(NewMemoryRepository(), testConfig())
+	ctx := context.Background()
+
+	registered, err := service.Register(ctx, RegisterInput{
+		Name:     "Ada",
+		Email:    "ADA@example.com",
+		Password: "secret123",
+	})
+	if err != nil {
+		t.Fatalf("Register returned error: %v", err)
+	}
+	if registered.User.Email != "ada@example.com" {
+		t.Fatalf("expected normalized email, got %q", registered.User.Email)
+	}
+	if registered.AccessToken == "" || registered.RefreshToken == "" {
+		t.Fatal("expected access and refresh tokens")
+	}
+
+	loggedIn, err := service.Login(ctx, LoginInput{Email: "ada@example.com", Password: "secret123"})
+	if err != nil {
+		t.Fatalf("Login returned error: %v", err)
+	}
+	if loggedIn.User.ID != registered.User.ID {
+		t.Fatalf("expected login user %q, got %q", registered.User.ID, loggedIn.User.ID)
+	}
+
+	refreshed, err := service.Refresh(ctx, loggedIn.RefreshToken)
+	if err != nil {
+		t.Fatalf("Refresh returned error: %v", err)
+	}
+	if refreshed.AccessToken == "" {
+		t.Fatal("expected refreshed access token")
+	}
+
+	if err := service.Logout(ctx, loggedIn.RefreshToken); err != nil {
+		t.Fatalf("Logout returned error: %v", err)
+	}
+	if _, err := service.Refresh(ctx, loggedIn.RefreshToken); err == nil {
+		t.Fatal("expected revoked refresh token to fail")
+	}
+}
+
+func TestAuthenticateToken(t *testing.T) {
+	service := NewService(NewMemoryRepository(), testConfig())
+	ctx := context.Background()
+
+	tokens, err := service.Register(ctx, RegisterInput{
+		Name:     "Grace",
+		Email:    "grace@example.com",
+		Password: "secret123",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	user, err := service.AuthenticateToken(tokens.AccessToken)
+	if err != nil {
+		t.Fatalf("AuthenticateToken returned error: %v", err)
+	}
+	if user.Email != "grace@example.com" {
+		t.Fatalf("expected authenticated user, got %+v", user)
+	}
+}
+
+func TestPasswordResetAndEmailVerification(t *testing.T) {
+	service := NewService(NewMemoryRepository(), testConfig())
+	ctx := context.Background()
+
+	tokens, err := service.Register(ctx, RegisterInput{
+		Name:     "Marie",
+		Email:    "marie@example.com",
+		Password: "old-secret",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	reset, err := service.ForgotPassword(ctx, "marie@example.com")
+	if err != nil {
+		t.Fatalf("ForgotPassword returned error: %v", err)
+	}
+	if reset.Token == "" {
+		t.Fatal("expected reset token")
+	}
+
+	if err := service.ResetPassword(ctx, reset.Token, "new-secret"); err != nil {
+		t.Fatalf("ResetPassword returned error: %v", err)
+	}
+	if _, err := service.Login(ctx, LoginInput{Email: "marie@example.com", Password: "new-secret"}); err != nil {
+		t.Fatalf("expected login with new password: %v", err)
+	}
+
+	verificationToken, err := service.CreateEmailVerification(ctx, tokens.User.ID)
+	if err != nil {
+		t.Fatalf("CreateEmailVerification returned error: %v", err)
+	}
+	if err := service.VerifyEmail(ctx, verificationToken); err != nil {
+		t.Fatalf("VerifyEmail returned error: %v", err)
+	}
+}
+
+func testConfig() config.Config {
+	return config.Config{
+		JWTSecret:  "test-secret",
+		AccessTTL:  (15 * time.Minute).String(),
+		RefreshTTL: time.Hour.String(),
+	}
+}

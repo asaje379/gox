@@ -1,0 +1,48 @@
+package auth
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/gin-gonic/gin"
+
+	"{{ .ModulePath }}/internal/config"
+)
+
+func TestAuthHandlers(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	service := NewService(NewMemoryRepository(), config.Config{
+		JWTSecret:  "test-secret",
+		AccessTTL:  (15 * time.Minute).String(),
+		RefreshTTL: time.Hour.String(),
+	})
+	handler := NewHandler(service)
+	router := gin.New()
+	RegisterRoutes(router.Group("/api/auth"), handler)
+
+	registerBody := bytes.NewBufferString(`{"name":"Ada","email":"ada@example.com","password":"secret123"}`)
+	registerResponse := httptest.NewRecorder()
+	router.ServeHTTP(registerResponse, httptest.NewRequest(http.MethodPost, "/api/auth/register", registerBody))
+	if registerResponse.Code != http.StatusCreated {
+		t.Fatalf("expected register status 201, got %d: %s", registerResponse.Code, registerResponse.Body.String())
+	}
+
+	var tokens TokenPair
+	if err := json.Unmarshal(registerResponse.Body.Bytes(), &tokens); err != nil {
+		t.Fatal(err)
+	}
+	if tokens.RefreshToken == "" {
+		t.Fatal("expected refresh token")
+	}
+
+	loginBody := bytes.NewBufferString(`{"email":"ada@example.com","password":"secret123"}`)
+	loginResponse := httptest.NewRecorder()
+	router.ServeHTTP(loginResponse, httptest.NewRequest(http.MethodPost, "/api/auth/login", loginBody))
+	if loginResponse.Code != http.StatusOK {
+		t.Fatalf("expected login status 200, got %d: %s", loginResponse.Code, loginResponse.Body.String())
+	}
+}

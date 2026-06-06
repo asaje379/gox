@@ -18,8 +18,12 @@ func main() {
 		logger.Error("database connection failed", "error", err)
 		os.Exit(1)
 	}
+	if err := database.Migrate(db); err != nil {
+		logger.Error("database migration failed", "error", err)
+		os.Exit(1)
+	}
 
-	router := app.NewRouter(db, logger)
+	router := app.NewRouter(db, logger, cfg)
 	logger.Info("server listening", "addr", cfg.AppAddr)
 
 	if err := router.Run(cfg.AppAddr); err != nil {

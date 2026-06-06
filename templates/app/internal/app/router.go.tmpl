@@ -7,11 +7,13 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
+	"{{ .ModulePath }}/internal/config"
 	"{{ .ModulePath }}/internal/health"
 	"{{ .ModulePath }}/internal/middleware"
+	"{{ .ModulePath }}/internal/modules/auth"
 )
 
-func NewRouter(db *gorm.DB, logger *slog.Logger) *gin.Engine {
+func NewRouter(db *gorm.DB, logger *slog.Logger, cfg config.Config) *gin.Engine {
 	gin.SetMode(gin.ReleaseMode)
 
 	router := gin.New()
@@ -36,6 +38,18 @@ func NewRouter(db *gorm.DB, logger *slog.Logger) *gin.Engine {
 	router.GET("/healthz", healthHandler.Healthz)
 	router.GET("/readyz", healthHandler.Readyz)
 	router.GET("/admin/system/health", healthHandler.Readyz)
+
+	var authRepository auth.Repository = auth.NewMemoryRepository()
+	if db != nil {
+		authRepository = auth.NewGormRepository(db)
+	}
+	authService := auth.NewService(authRepository, cfg)
+	authHandler := auth.NewHandler(authService)
+	auth.RegisterRoutes(router.Group("/api/auth"), authHandler)
+
+	authenticated := router.Group("/api")
+	authenticated.Use(middleware.Auth(authService))
+	authenticated.GET("/auth/me", authHandler.Me)
 
 	return router
 }

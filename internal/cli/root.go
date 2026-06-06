@@ -40,6 +40,7 @@ func newCreateCommand() *cobra.Command {
 	}
 
 	cmd.AddCommand(newCreateAppCommand())
+	cmd.AddCommand(newCreateAdminUserCommand())
 
 	return cmd
 }

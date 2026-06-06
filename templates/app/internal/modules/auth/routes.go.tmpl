@@ -1,0 +1,13 @@
+package auth
+
+import "github.com/gin-gonic/gin"
+
+func RegisterRoutes(group *gin.RouterGroup, handler *Handler) {
+	group.POST("/register", handler.Register)
+	group.POST("/login", handler.Login)
+	group.POST("/refresh", handler.Refresh)
+	group.POST("/logout", handler.Logout)
+	group.POST("/forgot-password", handler.ForgotPassword)
+	group.POST("/reset-password", handler.ResetPassword)
+	group.POST("/verify-email", handler.VerifyEmail)
+}
