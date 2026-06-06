@@ -31,6 +31,7 @@ func TestGenerateAppCreatesExpectedStructure(t *testing.T) {
 		"internal/config/config.go",
 		"internal/config/config_test.go",
 		"internal/database/db.go",
+		"internal/database/db_test.go",
 		"internal/database/migrate.go",
 		"internal/docs/docs.go",
 		"internal/health/checks.go",
@@ -83,6 +84,9 @@ func TestGenerateAppCreatesExpectedStructure(t *testing.T) {
 	if !strings.Contains(string(goMod), "module example.com/billing") {
 		t.Fatalf("generated go.mod did not contain module path:\n%s", string(goMod))
 	}
+	if !strings.Contains(string(goMod), "github.com/jackc/pgx/v5") {
+		t.Fatalf("generated go.mod should include pgx for database bootstrap:\n%s", string(goMod))
+	}
 
 	configGo, err := os.ReadFile(filepath.Join(result.AppDir, "internal/config/config.go"))
 	if err != nil {
@@ -98,6 +102,9 @@ func TestGenerateAppCreatesExpectedStructure(t *testing.T) {
 	}
 	if !strings.Contains(string(readme), "go mod tidy") {
 		t.Fatalf("generated README should mention go mod tidy:\n%s", string(readme))
+	}
+	if !strings.Contains(string(readme), "creates the configured PostgreSQL database") {
+		t.Fatalf("generated README should mention database creation:\n%s", string(readme))
 	}
 }
 

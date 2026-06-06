@@ -1,12 +1,92 @@
 package database
 
 import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"net/url"
+	"strings"
+
 	"{{ .ModulePath }}/internal/config"
 
+	"github.com/jackc/pgx/v5/pgconn"
+	_ "github.com/jackc/pgx/v5/stdlib"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 )
 
 func Connect(cfg config.Config) (*gorm.DB, error) {
+	db, err := gorm.Open(postgres.Open(cfg.DatabaseURL), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	if err == nil {
+		return db, nil
+	}
+	if !isDatabaseMissing(err) {
+		return nil, err
+	}
+	if ensureErr := EnsureDatabase(context.Background(), cfg.DatabaseURL); ensureErr != nil {
+		return nil, fmt.Errorf("create database: %w; original connection error: %v", ensureErr, err)
+	}
 	return gorm.Open(postgres.Open(cfg.DatabaseURL), &gorm.Config{})
+}
+
+func EnsureDatabase(ctx context.Context, databaseURL string) error {
+	name, err := DatabaseName(databaseURL)
+	if err != nil {
+		return err
+	}
+	if name == "" || name == "postgres" {
+		return nil
+	}
+	maintenanceURL, err := MaintenanceDatabaseURL(databaseURL)
+	if err != nil {
+		return err
+	}
+
+	db, err := sql.Open("pgx", maintenanceURL)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+
+	var exists bool
+	if err := db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM pg_database WHERE datname = $1)", name).Scan(&exists); err != nil {
+		return err
+	}
+	if exists {
+		return nil
+	}
+	_, err = db.ExecContext(ctx, "CREATE DATABASE "+QuoteIdentifier(name))
+	return err
+}
+
+func DatabaseName(databaseURL string) (string, error) {
+	parsed, err := url.Parse(databaseURL)
+	if err != nil {
+		return "", err
+	}
+	name := strings.TrimPrefix(parsed.Path, "/")
+	if name == "" {
+		return "", errors.New("database name is required in DATABASE_URL")
+	}
+	return url.PathUnescape(name)
+}
+
+func MaintenanceDatabaseURL(databaseURL string) (string, error) {
+	parsed, err := url.Parse(databaseURL)
+	if err != nil {
+		return "", err
+	}
+	parsed.Path = "/postgres"
+	return parsed.String(), nil
+}
+
+func QuoteIdentifier(value string) string {
+	return `"` + strings.ReplaceAll(value, `"`, `""`) + `"`
+}
+
+func isDatabaseMissing(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "3D000"
 }

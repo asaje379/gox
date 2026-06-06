@@ -19,6 +19,8 @@ go run ./cmd/server
 
 `go run ./cmd/server` loads `.env` from the project root. Exported environment variables keep priority over values from `.env`.
 
+On startup, the server creates the configured PostgreSQL database when it does not exist, then runs the built-in GORM migrations. The database user in `DATABASE_URL` must have permission to create databases for the first boot.
+
 Run async jobs in a separate process:
 
 ```sh
