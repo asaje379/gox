@@ -107,6 +107,14 @@ func GenerateCRUD(options Options) error {
 	); err != nil {
 		return err
 	}
+	if err := insertOnceIfMissing(
+		filepath.Join(options.AppDir, "internal", "docs", "docs.go"),
+		"// goadminx:openapi-paths",
+		openAPIPathsInsertion(options.Spec),
+		fmt.Sprintf("\"/api/%s\"", options.Spec.Route),
+	); err != nil {
+		return err
+	}
 
 	return gofmtFiles(
 		filepath.Join(moduleDir, "model.go"),
@@ -121,6 +129,21 @@ func GenerateCRUD(options Options) error {
 		filepath.Join(moduleDir, "permissions_test.go"),
 		filepath.Join(options.AppDir, "internal", "app", "router.go"),
 		filepath.Join(options.AppDir, "internal", "database", "migrate.go"),
+		filepath.Join(options.AppDir, "internal", "docs", "docs.go"),
+	)
+}
+
+func openAPIPathsInsertion(spec Spec) string {
+	return fmt.Sprintf(
+		"\t\t\t\t\"/api/%s\": crudCollectionPath(%q),\n\t\t\t\t\"/api/%s/{id}\": crudItemPath(%q),\n\t\t\t\t\"/api/%s/{id}/restore\": crudRestorePath(%q),\n\t\t\t\t\"/api/%s/{id}/force\": crudForceDeletePath(%q),\n",
+		spec.Route,
+		spec.Name,
+		spec.Route,
+		spec.Name,
+		spec.Route,
+		spec.Name,
+		spec.Route,
+		spec.Name,
 	)
 }
 
@@ -180,11 +203,18 @@ func render(tmpl string, options Options) (string, error) {
 }
 
 func insertOnce(path, marker, insertion string) error {
+	return insertOnceIfMissing(path, marker, insertion, insertion)
+}
+
+func insertOnceIfMissing(path, marker, insertion, dedupeNeedle string) error {
 	payload, err := os.ReadFile(path)
 	if err != nil {
 		return err
 	}
 	content := string(payload)
+	if dedupeNeedle != "" && strings.Contains(content, dedupeNeedle) {
+		return nil
+	}
 	if strings.Contains(content, insertion) {
 		return nil
 	}

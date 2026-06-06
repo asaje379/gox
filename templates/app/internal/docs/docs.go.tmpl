@@ -76,6 +76,7 @@ func openAPI(appName string) gin.HandlerFunc {
 						"tags": []string{"Auth"},
 					},
 				},
+				// goadminx:openapi-paths
 				"/api/{resource}": gin.H{
 					"get": crudOperation("List generated resources"),
 					"post": crudOperation("Create a generated resource"),
@@ -109,17 +110,66 @@ func authPath(summary string) gin.H {
 	}
 }
 
-func crudOperation(summary string) gin.H {
-	security := []gin.H{
-		{"bearerAuth": []string{}},
-	}
+func crudCollectionPath(resource string) gin.H {
 	return gin.H{
+		"get":  resourceOperation("List "+resource, resource, queryParameters()),
+		"post": resourceOperation("Create "+resource, resource, nil),
+	}
+}
+
+func crudItemPath(resource string) gin.H {
+	return gin.H{
+		"get":    resourceOperation("Get "+resource, resource, idParameters()),
+		"put":    resourceOperation("Replace "+resource, resource, idParameters()),
+		"patch":  resourceOperation("Update "+resource, resource, idParameters()),
+		"delete": resourceOperation("Delete "+resource, resource, idParameters()),
+	}
+}
+
+func crudRestorePath(resource string) gin.H {
+	return gin.H{
+		"post": resourceOperation("Restore "+resource, resource, idParameters()),
+	}
+}
+
+func crudForceDeletePath(resource string) gin.H {
+	return gin.H{
+		"delete": resourceOperation("Force delete "+resource, resource, idParameters()),
+	}
+}
+
+func crudOperation(summary string) gin.H {
+	return resourceOperation(summary, "Generated CRUD", []gin.H{
+		{"name": "resource", "in": "path", "required": true, "schema": gin.H{"type": "string"}},
+		{"name": "id", "in": "path", "required": false, "schema": gin.H{"type": "string"}},
+	})
+}
+
+func resourceOperation(summary, tag string, parameters []gin.H) gin.H {
+	operation := gin.H{
 		"summary": summary,
-		"tags": []string{"Generated CRUD"},
-		"parameters": []gin.H{
-			{"name": "resource", "in": "path", "required": true, "schema": gin.H{"type": "string"}},
-			{"name": "id", "in": "path", "required": false, "schema": gin.H{"type": "string"}},
+		"tags": []string{tag},
+		"security": []gin.H{
+			{"bearerAuth": []string{}},
 		},
-		"security": security,
+	}
+	if len(parameters) > 0 {
+		operation["parameters"] = parameters
+	}
+	return operation
+}
+
+func idParameters() []gin.H {
+	return []gin.H{
+		{"name": "id", "in": "path", "required": true, "schema": gin.H{"type": "string"}},
+	}
+}
+
+func queryParameters() []gin.H {
+	return []gin.H{
+		{"name": "page", "in": "query", "required": false, "schema": gin.H{"type": "integer"}},
+		{"name": "per_page", "in": "query", "required": false, "schema": gin.H{"type": "integer"}},
+		{"name": "search", "in": "query", "required": false, "schema": gin.H{"type": "string"}},
+		{"name": "sort", "in": "query", "required": false, "schema": gin.H{"type": "string"}},
 	}
 }

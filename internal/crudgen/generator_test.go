@@ -46,6 +46,27 @@ func TestGenerateModelAndCRUD(t *testing.T) {
 	if !strings.Contains(migrate, "products.AutoMigrate(db)") {
 		t.Fatalf("expected products migration to be registered:\n%s", migrate)
 	}
+
+	docs := readFile(t, filepath.Join(appDir, "internal", "docs", "docs.go"))
+	assertDocsPath(t, docs, `"/api/products"`, `crudCollectionPath("Product")`)
+	assertDocsPath(t, docs, `"/api/products/{id}"`, `crudItemPath("Product")`)
+	assertDocsPath(t, docs, `"/api/products/{id}/restore"`, `crudRestorePath("Product")`)
+	assertDocsPath(t, docs, `"/api/products/{id}/force"`, `crudForceDeletePath("Product")`)
+
+	if err := GenerateCRUD(Options{AppDir: appDir, Spec: spec}); err != nil {
+		t.Fatalf("GenerateCRUD second run returned error: %v", err)
+	}
+	docs = readFile(t, filepath.Join(appDir, "internal", "docs", "docs.go"))
+	if count := strings.Count(docs, `"/api/products":`); count != 1 {
+		t.Fatalf("expected OpenAPI path to be inserted once, got %d:\n%s", count, docs)
+	}
+}
+
+func assertDocsPath(t *testing.T, docs, path, helper string) {
+	t.Helper()
+	if !strings.Contains(docs, path) || !strings.Contains(docs, helper) {
+		t.Fatalf("expected OpenAPI docs to contain %s with %s:\n%s", path, helper, docs)
+	}
 }
 
 func fakeApp(t *testing.T) string {
@@ -78,6 +99,34 @@ import (
 func Migrate(db *gorm.DB) error {
 	// goadminx:migrations
 	return nil
+}
+`)
+	writeFile(t, filepath.Join(dir, "internal", "docs", "docs.go"), `package docs
+
+import "github.com/gin-gonic/gin"
+
+func openAPI() gin.H {
+	return gin.H{
+		"paths": gin.H{
+			// goadminx:openapi-paths
+		},
+	}
+}
+
+func crudCollectionPath(string) gin.H {
+	return gin.H{}
+}
+
+func crudItemPath(string) gin.H {
+	return gin.H{}
+}
+
+func crudRestorePath(string) gin.H {
+	return gin.H{}
+}
+
+func crudForceDeletePath(string) gin.H {
+	return gin.H{}
 }
 `)
 	return dir

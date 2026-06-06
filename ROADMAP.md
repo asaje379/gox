@@ -353,6 +353,7 @@ Livrables:
 - [x] Endpoints REST complets.
 - [x] Soft delete, restore et force delete optionnels.
 - [x] Pagination, recherche, tri et `page=0`.
+- [x] Documentation OpenAPI automatiquement injectee pour chaque CRUD genere.
 
 Taches:
 
@@ -362,6 +363,7 @@ Taches:
 - [x] Generer repository/service/handler.
 - [x] Ajouter registration routes.
 - [x] Ajouter migration ou auto-migration.
+- [x] Ajouter les chemins OpenAPI concrets lors de `gox create crud`.
 - [x] Ajouter tests de generation et tests projet genere.
 
 Critere d'acceptation:
@@ -370,6 +372,7 @@ Critere d'acceptation:
 - [x] Les endpoints REST fonctionnent.
 - [x] Les permissions CRUD sont creees.
 - [x] Les listes suivent le format standard `data` + `meta`.
+- [x] Les endpoints CRUD generes apparaissent dans Swagger avec leurs chemins reels.
 
 Validation de fin de phase:
 
