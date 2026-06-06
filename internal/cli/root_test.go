@@ -20,6 +20,7 @@ func TestRootCommandHelp(t *testing.T) {
 		"create",
 		"doctor",
 		"health",
+		"web",
 	} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("expected help output to contain %q, got:\n%s", want, got)

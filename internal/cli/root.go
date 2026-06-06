@@ -27,6 +27,7 @@ func NewRootCommand() *cobra.Command {
 	cmd.AddCommand(newCreateCommand())
 	cmd.AddCommand(newDoctorCommand())
 	cmd.AddCommand(newHealthCommand())
+	cmd.AddCommand(newWebCommand())
 
 	return cmd
 }

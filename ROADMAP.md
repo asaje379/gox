@@ -64,7 +64,7 @@ Convention de statut:
 - [x] Phase 14 - Cache Redis.
 - [x] Phase 15 - Retention et nettoyage.
 - [x] Phase 16 - `doctor` assiste par IA.
-- [ ] Phase 17 - CLI en mode web.
+- [x] Phase 17 - CLI en mode web.
 
 ## Phase 0 - Fondations du repo
 
@@ -718,30 +718,39 @@ Validation de fin de phase:
 
 ## Phase 17 - CLI en mode web
 
+Statut: [x] termine et valide
+
 Priorite: basse a moyenne
 
 Objectif: guider visuellement la construction et l'execution de commandes.
 
 Livrables:
 
-- `gox web`.
-- UI locale sur localhost.
-- Liste des commandes, arguments, options et defaults.
-- Generation de commande equivalente.
-- Execution avec logs streamés.
-- Confirmations pour commandes sensibles.
+- [x] `gox web`.
+- [x] UI locale sur localhost.
+- [x] Liste des commandes, arguments, options et defaults.
+- [x] Generation de commande equivalente.
+- [x] Execution avec logs streamés.
+- [x] Confirmations pour commandes sensibles.
 
 Taches:
 
-- [ ] Ajouter schema declaratif des commandes CLI.
-- [ ] Generer formulaires depuis le schema.
-- [ ] Ajouter serveur local.
-- [ ] Streamer logs d'execution.
-- [ ] Ajouter confirmations destructives.
+- [x] Ajouter schema declaratif des commandes CLI.
+- [x] Generer formulaires depuis le schema.
+- [x] Ajouter serveur local.
+- [x] Streamer logs d'execution.
+- [x] Ajouter confirmations destructives.
 
 Critere d'acceptation:
 
-- Une commande `create app` peut etre construite et executee depuis l'interface web locale.
+- [x] Une commande `create app` peut etre construite et executee depuis l'interface web locale.
+
+Validation de fin de phase:
+
+- [x] Roadmap mise a jour.
+- [x] Tests ecrits ou ajustes.
+- [x] Tests executes.
+- [x] Commit cree.
 
 ## Ordre de construction recommande
 
@@ -775,10 +784,8 @@ Critere d'acceptation:
 
 ## Prochaine etape technique
 
-La prochaine implementation concrete est la Phase 17:
+La roadmap MVP est implementee jusqu'a la Phase 17. Les prochaines actions techniques sont:
 
-- Ajouter `gox web`.
-- Declarer un schema CLI reutilise par l'interface locale.
-- Generer les formulaires depuis ce schema.
-- Streamer les logs d'execution.
-- Ajouter les confirmations pour les commandes sensibles.
+- Stabiliser le parcours MVP de bout en bout sur une application generee.
+- Verifier les migrations et le demarrage avec PostgreSQL reel.
+- Preparer une passe de documentation et de release.
