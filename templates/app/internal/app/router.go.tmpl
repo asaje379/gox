@@ -7,6 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
+	"{{ .ModulePath }}/internal/health"
 	"{{ .ModulePath }}/internal/middleware"
 )
 
@@ -17,12 +18,21 @@ func NewRouter(db *gorm.DB, logger *slog.Logger) *gin.Engine {
 	router.Use(gin.Recovery())
 	router.Use(middleware.RequestID())
 
+	healthRegistry := health.NewRegistry()
+	if db != nil {
+		healthRegistry.Register(health.PostgresCheck(db))
+	}
+	healthHandler := health.NewHandler(healthRegistry)
+
 	router.GET("/", func(ctx *gin.Context) {
 		ctx.JSON(http.StatusOK, gin.H{
 			"name":   "{{ .AppName }}",
 			"status": "ok",
 		})
 	})
+	router.GET("/healthz", healthHandler.Healthz)
+	router.GET("/readyz", healthHandler.Readyz)
+	router.GET("/admin/system/health", healthHandler.Readyz)
 
 	return router
 }

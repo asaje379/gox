@@ -1,0 +1,28 @@
+package health
+
+import (
+	"context"
+	"errors"
+	"testing"
+)
+
+func TestRegistryRun(t *testing.T) {
+	registry := NewRegistry()
+	registry.Register(Check{
+		Name: "failing",
+		Run: func(context.Context) error {
+			return errors.New("not available")
+		},
+	})
+
+	results := registry.Run(context.Background())
+	if len(results) != 2 {
+		t.Fatalf("expected 2 checks, got %d", len(results))
+	}
+	if results[0].Status != "ok" {
+		t.Fatalf("expected server check to be ok: %+v", results[0])
+	}
+	if results[1].Status != "error" {
+		t.Fatalf("expected failing check to be error: %+v", results[1])
+	}
+}

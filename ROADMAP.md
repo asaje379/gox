@@ -49,7 +49,7 @@ Convention de statut:
 
 - [x] Phase 0 - Fondations du repo.
 - [x] Phase 1 - `create app` minimal compilable.
-- [ ] Phase 2 - Health checks et readiness.
+- [x] Phase 2 - Health checks et readiness.
 - [ ] Phase 3 - Authentification.
 - [ ] Phase 4 - RBAC et permissions.
 - [ ] Phase 5 - Securite de base.
@@ -149,7 +149,7 @@ Validation de fin de phase:
 
 ## Phase 2 - Health checks et readiness
 
-Statut: [ ] pas commence
+Statut: [x] termine et valide
 
 Priorite: haute
 
@@ -157,25 +157,32 @@ Objectif: rendre l'application generee observable des le debut.
 
 Livrables:
 
-- Routes `GET /healthz` et `GET /readyz`.
-- Commande `gox health`.
-- Option `gox health --wait --timeout 60s --json`.
-- Checks PostgreSQL et Redis conditionnel.
-- Route admin future `GET /admin/system/health` reservee.
+- [x] Routes `GET /healthz` et `GET /readyz`.
+- [x] Commande `gox health`.
+- [x] Option `gox health --wait --timeout 60s --json`.
+- [x] Checks PostgreSQL et Redis conditionnel.
+- [x] Route admin future `GET /admin/system/health` reservee.
 
 Taches:
 
-- [ ] Ajouter module `internal/health` dans le projet genere.
-- [ ] Ajouter registry de checks.
-- [ ] Implementer check serveur et check PostgreSQL.
-- [ ] Ajouter client health dans la CLI.
-- [ ] Standardiser les codes de sortie pour CI/CD.
+- [x] Ajouter module `internal/health` dans le projet genere.
+- [x] Ajouter registry de checks.
+- [x] Implementer check serveur et check PostgreSQL.
+- [x] Ajouter client health dans la CLI.
+- [x] Standardiser les codes de sortie pour CI/CD.
 
 Critere d'acceptation:
 
-- `/healthz` repond meme si les dependances externes sont indisponibles.
-- `/readyz` retourne non pret si PostgreSQL est indisponible.
-- `gox health --wait` attend correctement les dependances.
+- [x] `/healthz` repond meme si les dependances externes sont indisponibles.
+- [x] `/readyz` retourne non pret si PostgreSQL est indisponible.
+- [x] `gox health --wait` attend correctement les dependances.
+
+Validation de fin de phase:
+
+- [x] Roadmap mise a jour.
+- [x] Tests ecrits ou ajustes.
+- [x] Tests executes.
+- [x] Commit cree.
 
 ## Phase 3 - Authentification
 

@@ -18,6 +18,7 @@ func TestRootCommandHelp(t *testing.T) {
 	for _, want := range []string{
 		"Generate production-ready Go admin backends",
 		"create",
+		"health",
 	} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("expected help output to contain %q, got:\n%s", want, got)

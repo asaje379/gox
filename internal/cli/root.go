@@ -25,6 +25,7 @@ func NewRootCommand() *cobra.Command {
 	cmd.SetOut(os.Stdout)
 	cmd.SetErr(os.Stderr)
 	cmd.AddCommand(newCreateCommand())
+	cmd.AddCommand(newHealthCommand())
 
 	return cmd
 }

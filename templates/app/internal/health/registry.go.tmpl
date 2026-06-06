@@ -1,0 +1,33 @@
+package health
+
+import "context"
+
+type Registry struct {
+	checks []Check
+}
+
+func NewRegistry() *Registry {
+	return &Registry{
+		checks: []Check{ServerCheck()},
+	}
+}
+
+func (r *Registry) Register(check Check) {
+	r.checks = append(r.checks, check)
+}
+
+func (r *Registry) Run(ctx context.Context) []CheckResult {
+	results := make([]CheckResult, 0, len(r.checks))
+	for _, check := range r.checks {
+		result := CheckResult{
+			Name:   check.Name,
+			Status: "ok",
+		}
+		if err := check.Run(ctx); err != nil {
+			result.Status = "error"
+			result.Message = err.Error()
+		}
+		results = append(results, result)
+	}
+	return results
+}

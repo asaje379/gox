@@ -18,3 +18,17 @@ func TestRootRoute(t *testing.T) {
 		t.Fatalf("expected status 200, got %d", response.Code)
 	}
 }
+
+func TestHealthRoutes(t *testing.T) {
+	router := NewRouter(nil, slog.Default())
+
+	for _, path := range []string{"/healthz", "/readyz", "/admin/system/health"} {
+		request := httptest.NewRequest(http.MethodGet, path, nil)
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, request)
+
+		if response.Code != http.StatusOK {
+			t.Fatalf("expected status 200 for %s, got %d", path, response.Code)
+		}
+	}
+}

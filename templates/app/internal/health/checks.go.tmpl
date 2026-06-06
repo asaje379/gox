@@ -1,0 +1,51 @@
+package health
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"gorm.io/gorm"
+)
+
+type CheckFunc func(context.Context) error
+
+type Check struct {
+	Name string
+	Run  CheckFunc
+}
+
+type CheckResult struct {
+	Name    string `json:"name"`
+	Status  string `json:"status"`
+	Message string `json:"message,omitempty"`
+}
+
+func ServerCheck() Check {
+	return Check{
+		Name: "server",
+		Run: func(context.Context) error {
+			return nil
+		},
+	}
+}
+
+func PostgresCheck(db *gorm.DB) Check {
+	return Check{
+		Name: "postgres",
+		Run: func(ctx context.Context) error {
+			if db == nil {
+				return errors.New("database handle is nil")
+			}
+
+			sqlDB, err := db.DB()
+			if err != nil {
+				return err
+			}
+
+			pingCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+			defer cancel()
+			return sqlDB.PingContext(pingCtx)
+		},
+	}
+}
