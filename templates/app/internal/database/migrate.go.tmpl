@@ -4,6 +4,7 @@ import (
 	"{{ .ModulePath }}/internal/modules/auth"
 	"{{ .ModulePath }}/internal/modules/errorlog"
 	"{{ .ModulePath }}/internal/modules/rbac"
+	"{{ .ModulePath }}/internal/queue"
 	// goadminx:migration-imports
 
 	"gorm.io/gorm"
@@ -17,6 +18,9 @@ func Migrate(db *gorm.DB) error {
 		return err
 	}
 	if err := rbac.AutoMigrate(db); err != nil {
+		return err
+	}
+	if err := queue.AutoMigrate(db); err != nil {
 		return err
 	}
 	// goadminx:migrations

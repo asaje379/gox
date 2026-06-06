@@ -43,6 +43,7 @@ func newCreateCommand() *cobra.Command {
 	cmd.AddCommand(newCreateAdminUserCommand())
 	cmd.AddCommand(newCreateModelCommand())
 	cmd.AddCommand(newCreateCRUDCommand())
+	cmd.AddCommand(newCreateTaskCommand())
 
 	return cmd
 }

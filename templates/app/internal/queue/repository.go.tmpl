@@ -1,0 +1,134 @@
+package queue
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"sort"
+	"sync"
+	"time"
+
+	"gorm.io/gorm"
+)
+
+var ErrNoJob = errors.New("no queued job")
+
+type GormRepository struct {
+	db *gorm.DB
+}
+
+func NewGormRepository(db *gorm.DB) *GormRepository {
+	return &GormRepository{db: db}
+}
+
+func (r *GormRepository) Create(ctx context.Context, job *Job) error {
+	return r.db.WithContext(ctx).Create(job).Error
+}
+
+func (r *GormRepository) FindByID(ctx context.Context, id string) (*Job, error) {
+	var job Job
+	err := r.db.WithContext(ctx).Where("id = ?", id).First(&job).Error
+	return jobOrNoJob(&job, err)
+}
+
+func (r *GormRepository) ClaimNextQueued(ctx context.Context) (*Job, error) {
+	var job Job
+	err := r.db.WithContext(ctx).
+		Where("status = ? AND run_at <= ?", StatusQueued, time.Now().UTC()).
+		Order("run_at asc, created_at asc").
+		First(&job).Error
+	return jobOrNoJob(&job, err)
+}
+
+func (r *GormRepository) Update(ctx context.Context, job *Job) error {
+	return r.db.WithContext(ctx).Save(job).Error
+}
+
+func jobOrNoJob(job *Job, err error) (*Job, error) {
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrNoJob
+	}
+	return job, err
+}
+
+type MemoryRepository struct {
+	mu   sync.RWMutex
+	jobs map[string]*Job
+}
+
+func NewMemoryRepository() *MemoryRepository {
+	return &MemoryRepository{jobs: map[string]*Job{}}
+}
+
+func (r *MemoryRepository) Create(_ context.Context, job *Job) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if job.ID == "" {
+		job.ID = randomID()
+	}
+	if job.Status == "" {
+		job.Status = StatusQueued
+	}
+	if job.MaxAttempts == 0 {
+		job.MaxAttempts = 3
+	}
+	now := time.Now().UTC()
+	if job.CreatedAt.IsZero() {
+		job.CreatedAt = now
+	}
+	job.UpdatedAt = now
+	copy := *job
+	r.jobs[job.ID] = &copy
+	return nil
+}
+
+func (r *MemoryRepository) FindByID(_ context.Context, id string) (*Job, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	job, ok := r.jobs[id]
+	if !ok {
+		return nil, ErrNoJob
+	}
+	copy := *job
+	return &copy, nil
+}
+
+func (r *MemoryRepository) ClaimNextQueued(_ context.Context) (*Job, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	now := time.Now().UTC()
+	ids := make([]string, 0, len(r.jobs))
+	for id, job := range r.jobs {
+		if job.Status == StatusQueued && (job.RunAt.IsZero() || !job.RunAt.After(now)) {
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) == 0 {
+		return nil, ErrNoJob
+	}
+	sort.Strings(ids)
+	copy := *r.jobs[ids[0]]
+	return &copy, nil
+}
+
+func (r *MemoryRepository) Update(_ context.Context, job *Job) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if _, ok := r.jobs[job.ID]; !ok {
+		return ErrNoJob
+	}
+	job.UpdatedAt = time.Now().UTC()
+	copy := *job
+	r.jobs[job.ID] = &copy
+	return nil
+}
+
+func randomID() string {
+	var bytes [16]byte
+	if _, err := rand.Read(bytes[:]); err != nil {
+		return fmt.Sprintf("%d", time.Now().UnixNano())
+	}
+	return hex.EncodeToString(bytes[:])
+}

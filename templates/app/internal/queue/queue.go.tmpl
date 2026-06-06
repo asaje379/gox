@@ -1,0 +1,234 @@
+package queue
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"os"
+	"sync"
+	"time"
+
+	"gorm.io/gorm"
+)
+
+type Status string
+
+const (
+	StatusQueued    Status = "queued"
+	StatusRunning   Status = "running"
+	StatusSucceeded Status = "succeeded"
+	StatusFailed    Status = "failed"
+)
+
+type Job struct {
+	ID          string          `json:"id" gorm:"primaryKey;size:32"`
+	Name        string          `json:"name" gorm:"index;not null"`
+	Payload     json.RawMessage `json:"payload" gorm:"type:jsonb"`
+	Status      Status          `json:"status" gorm:"index;not null"`
+	Attempts    int             `json:"attempts"`
+	MaxAttempts int             `json:"max_attempts"`
+	LastError   string          `json:"last_error" gorm:"type:text"`
+	RunAt       time.Time       `json:"run_at" gorm:"index"`
+	StartedAt   *time.Time      `json:"started_at"`
+	FinishedAt  *time.Time      `json:"finished_at"`
+	CreatedAt   time.Time       `json:"created_at"`
+	UpdatedAt   time.Time       `json:"updated_at"`
+}
+
+func AutoMigrate(db *gorm.DB) error {
+	return db.AutoMigrate(&Job{})
+}
+
+type Repository interface {
+	Create(context.Context, *Job) error
+	FindByID(context.Context, string) (*Job, error)
+	ClaimNextQueued(context.Context) (*Job, error)
+	Update(context.Context, *Job) error
+}
+
+type Broker interface {
+	Enqueue(context.Context, string) error
+	Dequeue(context.Context) (string, bool, error)
+}
+
+type Handler struct {
+	Name   string
+	Handle func(context.Context, Job) error
+}
+
+type Registry struct {
+	handlers map[string]Handler
+}
+
+func NewRegistry() *Registry {
+	return &Registry{handlers: map[string]Handler{}}
+}
+
+func (r *Registry) Register(handler Handler) {
+	if handler.Name == "" || handler.Handle == nil {
+		return
+	}
+	r.handlers[handler.Name] = handler
+}
+
+func (r *Registry) Handler(name string) (Handler, bool) {
+	handler, ok := r.handlers[name]
+	return handler, ok
+}
+
+type Worker struct {
+	repository Repository
+	broker     Broker
+	registry   *Registry
+	logger     *slog.Logger
+	backoff    time.Duration
+}
+
+func NewWorker(repository Repository, broker Broker, registry *Registry, logger *slog.Logger) *Worker {
+	if logger == nil {
+		logger = slog.Default()
+	}
+	return &Worker{repository: repository, broker: broker, registry: registry, logger: logger, backoff: time.Second}
+}
+
+func (w *Worker) Run(ctx context.Context) error {
+	ticker := time.NewTicker(w.backoff)
+	defer ticker.Stop()
+
+	for {
+		if err := w.ProcessOne(ctx); err != nil && !errors.Is(err, ErrNoJob) {
+			w.logger.Error("job processing failed", "error", err)
+		}
+
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-ticker.C:
+		}
+	}
+}
+
+func (w *Worker) ProcessOne(ctx context.Context) error {
+	job, err := w.nextJob(ctx)
+	if err != nil {
+		return err
+	}
+
+	handler, ok := w.registry.Handler(job.Name)
+	if !ok {
+		return w.fail(ctx, job, errors.New("unregistered job: "+job.Name))
+	}
+
+	now := time.Now().UTC()
+	job.Status = StatusRunning
+	job.StartedAt = &now
+	job.Attempts++
+	if err := w.repository.Update(ctx, job); err != nil {
+		return err
+	}
+
+	if err := handler.Handle(ctx, *job); err != nil {
+		return w.fail(ctx, job, err)
+	}
+
+	finished := time.Now().UTC()
+	job.Status = StatusSucceeded
+	job.FinishedAt = &finished
+	job.LastError = ""
+	return w.repository.Update(ctx, job)
+}
+
+func (w *Worker) nextJob(ctx context.Context) (*Job, error) {
+	if w.broker != nil {
+		if id, ok, err := w.broker.Dequeue(ctx); err != nil {
+			return nil, err
+		} else if ok {
+			return w.repository.FindByID(ctx, id)
+		}
+	}
+	return w.repository.ClaimNextQueued(ctx)
+}
+
+func (w *Worker) fail(ctx context.Context, job *Job, cause error) error {
+	job.LastError = cause.Error()
+	if job.Attempts < job.MaxAttempts {
+		job.Status = StatusQueued
+		job.RunAt = time.Now().UTC().Add(time.Duration(job.Attempts) * time.Second)
+	} else {
+		now := time.Now().UTC()
+		job.Status = StatusFailed
+		job.FinishedAt = &now
+	}
+	if err := w.repository.Update(ctx, job); err != nil {
+		return err
+	}
+	return cause
+}
+
+func Publish(ctx context.Context, repository Repository, broker Broker, name string, payload any) (*Job, error) {
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return nil, err
+	}
+	job := &Job{
+		ID:          randomID(),
+		Name:        name,
+		Payload:     raw,
+		Status:      StatusQueued,
+		MaxAttempts: 3,
+		RunAt:       time.Now().UTC(),
+	}
+	if err := repository.Create(ctx, job); err != nil {
+		return nil, err
+	}
+	if broker != nil {
+		if err := broker.Enqueue(ctx, job.ID); err != nil {
+			return nil, err
+		}
+	}
+	return job, nil
+}
+
+func NewBrokerFromEnv() Broker {
+	if os.Getenv("REDIS_URL") != "" {
+		return NewRedisBroker(os.Getenv("REDIS_URL"))
+	}
+	return NewMemoryBroker()
+}
+
+type MemoryBroker struct {
+	mu  sync.Mutex
+	ids []string
+}
+
+func NewMemoryBroker() *MemoryBroker {
+	return &MemoryBroker{}
+}
+
+func (b *MemoryBroker) Enqueue(_ context.Context, id string) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.ids = append(b.ids, id)
+	return nil
+}
+
+func (b *MemoryBroker) Dequeue(context.Context) (string, bool, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if len(b.ids) == 0 {
+		return "", false, nil
+	}
+	id := b.ids[0]
+	b.ids = b.ids[1:]
+	return id, true, nil
+}
+
+type RedisBroker struct {
+	*MemoryBroker
+	URL string
+}
+
+func NewRedisBroker(url string) *RedisBroker {
+	return &RedisBroker{MemoryBroker: NewMemoryBroker(), URL: url}
+}

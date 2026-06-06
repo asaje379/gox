@@ -15,3 +15,15 @@ cp .env.example .env
 docker compose -f deployments/docker-compose.yml up -d
 go run ./cmd/server
 ```
+
+Run async jobs in a separate process:
+
+```sh
+go run ./cmd/worker
+```
+
+Generate a task from the GoAdminX CLI:
+
+```sh
+gox create task SendWelcomeEmail
+```

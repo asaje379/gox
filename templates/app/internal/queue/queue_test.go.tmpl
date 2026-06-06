@@ -1,0 +1,70 @@
+package queue
+
+import (
+	"context"
+	"sync/atomic"
+	"testing"
+)
+
+func TestPublishAndProcessJob(t *testing.T) {
+	ctx := context.Background()
+	repository := NewMemoryRepository()
+	broker := NewMemoryBroker()
+	registry := NewRegistry()
+	var calls int32
+	registry.Register(Handler{
+		Name: "send_welcome_email",
+		Handle: func(context.Context, Job) error {
+			atomic.AddInt32(&calls, 1)
+			return nil
+		},
+	})
+
+	job, err := Publish(ctx, repository, broker, "send_welcome_email", map[string]string{"email": "team@example.com"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if job.Status != StatusQueued {
+		t.Fatalf("expected queued job, got %s", job.Status)
+	}
+
+	worker := NewWorker(repository, broker, registry, nil)
+	if err := worker.ProcessOne(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	stored, err := repository.FindByID(ctx, job.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.Status != StatusSucceeded {
+		t.Fatalf("expected succeeded job, got %s", stored.Status)
+	}
+	if calls != 1 {
+		t.Fatalf("expected handler to be called once, got %d", calls)
+	}
+}
+
+func TestWorkerFallsBackToRepositoryPolling(t *testing.T) {
+	ctx := context.Background()
+	repository := NewMemoryRepository()
+	registry := NewRegistry()
+	registry.Register(Handler{Name: "noop", Handle: func(context.Context, Job) error { return nil }})
+
+	job, err := Publish(ctx, repository, nil, "noop", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	worker := NewWorker(repository, nil, registry, nil)
+	if err := worker.ProcessOne(ctx); err != nil {
+		t.Fatal(err)
+	}
+	stored, err := repository.FindByID(ctx, job.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.Status != StatusSucceeded {
+		t.Fatalf("expected fallback job to succeed, got %s", stored.Status)
+	}
+}

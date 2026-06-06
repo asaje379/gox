@@ -23,6 +23,7 @@ func TestGenerateAppCreatesExpectedStructure(t *testing.T) {
 	for _, path := range []string{
 		"go.mod",
 		"cmd/server/main.go",
+		"cmd/worker/main.go",
 		"internal/app/router.go",
 		"internal/admin/admin.go",
 		"internal/admin/admin_test.go",
@@ -47,6 +48,8 @@ func TestGenerateAppCreatesExpectedStructure(t *testing.T) {
 		"internal/modules/rbac/models.go",
 		"internal/modules/rbac/permissions.go",
 		"internal/modules/rbac/service.go",
+		"internal/queue/queue.go",
+		"internal/queue/repository.go",
 		"internal/shared/list_query.go",
 		"internal/shared/response.go",
 		"deployments/Dockerfile",

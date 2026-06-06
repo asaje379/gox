@@ -56,7 +56,7 @@ Convention de statut:
 - [x] Phase 6 - Swagger protege.
 - [x] Phase 7 - Generateur model et CRUD.
 - [x] Phase 8 - Admin HTMX minimal.
-- [ ] Phase 9 - Worker et jobs async.
+- [x] Phase 9 - Worker et jobs async.
 - [ ] Phase 10 - Module fichiers centralise.
 - [ ] Phase 11 - Realtime SSE.
 - [ ] Phase 12 - Imports CSV/Excel.
@@ -428,33 +428,43 @@ Validation de fin de phase:
 
 ## Phase 9 - Worker et jobs async
 
+Statut: [x] termine et valide
+
 Priorite: haute
 
 Objectif: eviter les requetes HTTP bloquantes pour les traitements longs.
 
 Livrables:
 
-- Redis broker V1.
-- Fallback PostgreSQL documente.
-- Table `jobs`.
-- `gox worker`.
-- `gox create task SendWelcomeEmail`.
-- Retry/backoff.
-- Dashboard admin jobs.
+- [x] Redis broker V1.
+- [x] Fallback PostgreSQL documente.
+- [x] Table `jobs`.
+- [x] `gox worker`.
+- [x] `gox create task SendWelcomeEmail`.
+- [x] Retry/backoff.
+- [x] Dashboard admin jobs.
 
 Taches:
 
-- [ ] Ajouter `internal/queue`.
-- [ ] Ajouter broker Redis.
-- [ ] Ajouter worker process `cmd/worker/main.go`.
-- [ ] Ajouter registry de jobs.
-- [ ] Generer task avec payload et handler.
-- [ ] Persister statuts et logs.
+- [x] Ajouter `internal/queue`.
+- [x] Ajouter broker Redis.
+- [x] Ajouter worker process `cmd/worker/main.go`.
+- [x] Ajouter registry de jobs.
+- [x] Generer task avec payload et handler.
+- [x] Persister statuts et logs.
+- [x] Ajouter tests queue, worker et generation task.
 
 Critere d'acceptation:
 
-- Une task generee peut etre publiee, consommee et suivie en DB.
-- Le worker peut etre lance separement.
+- [x] Une task generee peut etre publiee, consommee et suivie en DB.
+- [x] Le worker peut etre lance separement.
+
+Validation de fin de phase:
+
+- [x] Roadmap mise a jour.
+- [x] Tests ecrits ou ajustes.
+- [x] Tests executes.
+- [x] Commit cree.
 
 ## Phase 10 - Module fichiers centralise
 
