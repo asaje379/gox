@@ -18,6 +18,7 @@ func TestRootCommandHelp(t *testing.T) {
 	for _, want := range []string{
 		"Generate production-ready Go admin backends",
 		"create",
+		"doctor",
 		"health",
 	} {
 		if !strings.Contains(got, want) {

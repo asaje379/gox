@@ -63,7 +63,7 @@ Convention de statut:
 - [x] Phase 13 - Exports CSV/Excel/PDF.
 - [x] Phase 14 - Cache Redis.
 - [x] Phase 15 - Retention et nettoyage.
-- [ ] Phase 16 - `doctor` assiste par IA.
+- [x] Phase 16 - `doctor` assiste par IA.
 - [ ] Phase 17 - CLI en mode web.
 
 ## Phase 0 - Fondations du repo
@@ -681,31 +681,40 @@ Validation de fin de phase:
 
 ## Phase 16 - `doctor` assiste par IA
 
+Statut: [x] termine et valide
+
 Priorite: moyenne
 
 Objectif: diagnostiquer les projets generes selon les conventions du framework.
 
 Livrables:
 
-- `gox doctor`.
-- `gox doctor --scope auth|crud|admin|queue|storage|security`.
-- `gox doctor --from-errors`.
-- `gox doctor --fix` avec confirmation.
-- Prompts versionnes.
+- [x] `gox doctor`.
+- [x] `gox doctor --scope auth|crud|admin|queue|storage|security`.
+- [x] `gox doctor --from-errors`.
+- [x] `gox doctor --fix` avec confirmation.
+- [x] Prompts versionnes.
 
 Taches:
 
-- [ ] Ajouter checks structurels sans IA.
-- [ ] Ajouter collecte contexte projet.
-- [ ] Ajouter analyse des erreurs 500.
-- [ ] Ajouter prompts framework.
-- [ ] Ajouter mode rapport.
-- [ ] Ajouter mode fix encadre.
+- [x] Ajouter checks structurels sans IA.
+- [x] Ajouter collecte contexte projet.
+- [x] Ajouter analyse des erreurs 500.
+- [x] Ajouter prompts framework.
+- [x] Ajouter mode rapport.
+- [x] Ajouter mode fix encadre.
 
 Critere d'acceptation:
 
-- `gox doctor` produit un rapport utile sans modifier le projet.
-- `--fix` affiche un diff et demande confirmation avant ecriture.
+- [x] `gox doctor` produit un rapport utile sans modifier le projet.
+- [x] `--fix` affiche un diff et demande confirmation avant ecriture.
+
+Validation de fin de phase:
+
+- [x] Roadmap mise a jour.
+- [x] Tests ecrits ou ajustes.
+- [x] Tests executes.
+- [x] Commit cree.
 
 ## Phase 17 - CLI en mode web
 
@@ -766,11 +775,10 @@ Critere d'acceptation:
 
 ## Prochaine etape technique
 
-La prochaine implementation concrete est la Phase 0:
+La prochaine implementation concrete est la Phase 17:
 
-- Initialiser le module Go.
-- Ajouter Cobra.
-- Creer `cmd/gox/main.go`.
-- Ajouter une commande racine avec `--help`.
-- Poser `internal/generator`.
-- Ajouter les premiers tests.
+- Ajouter `gox web`.
+- Declarer un schema CLI reutilise par l'interface locale.
+- Generer les formulaires depuis ce schema.
+- Streamer les logs d'execution.
+- Ajouter les confirmations pour les commandes sensibles.
