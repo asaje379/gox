@@ -1,0 +1,58 @@
+package retention
+
+import (
+	"context"
+	"log/slog"
+	"time"
+)
+
+type Policy struct {
+	Name      string
+	TTL       time.Duration
+	BatchSize int
+}
+
+type Target struct {
+	Policy Policy
+	Cleanup func(context.Context, time.Time, int) (int, error)
+}
+
+type Result struct {
+	Name    string `json:"name"`
+	Deleted int    `json:"deleted"`
+}
+
+type Cleaner struct {
+	targets []Target
+	logger  *slog.Logger
+}
+
+func NewCleaner(logger *slog.Logger) *Cleaner {
+	if logger == nil {
+		logger = slog.Default()
+	}
+	return &Cleaner{logger: logger}
+}
+
+func (c *Cleaner) Register(target Target) {
+	if target.Policy.BatchSize == 0 {
+		target.Policy.BatchSize = 100
+	}
+	if target.Cleanup != nil {
+		c.targets = append(c.targets, target)
+	}
+}
+
+func (c *Cleaner) Run(ctx context.Context, now time.Time) ([]Result, error) {
+	results := make([]Result, 0, len(c.targets))
+	for _, target := range c.targets {
+		cutoff := now.Add(-target.Policy.TTL)
+		deleted, err := target.Cleanup(ctx, cutoff, target.Policy.BatchSize)
+		if err != nil {
+			return results, err
+		}
+		c.logger.Info("retention cleanup", "policy", target.Policy.Name, "deleted", deleted)
+		results = append(results, Result{Name: target.Policy.Name, Deleted: deleted})
+	}
+	return results, nil
+}

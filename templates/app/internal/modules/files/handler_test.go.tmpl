@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
@@ -81,5 +82,41 @@ func TestDiskStorageExists(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(root, object.Path)); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestCleanupExpiredDeletesStorageAndMarksRecord(t *testing.T) {
+	repository := NewMemoryRepository()
+	storage := NewDiskStorage(t.TempDir())
+	service := NewService(repository, storage, 1024)
+	object, err := storage.Put(nil, "tmp/old.txt", bytes.NewBufferString("old"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	expiredAt := time.Now().Add(-time.Hour)
+	file := &File{OriginalName: "old.txt", Path: object.Path, ExpiresAt: &expiredAt, Driver: "disk"}
+	if err := repository.Create(nil, file); err != nil {
+		t.Fatal(err)
+	}
+	count, err := service.CleanupExpired(nil, time.Now(), 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if count != 1 {
+		t.Fatalf("expected one cleaned file, got %d", count)
+	}
+	stored, err := repository.FindByID(nil, file.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.DeletedAt == nil {
+		t.Fatal("expected file to be marked deleted")
+	}
+	exists, err := storage.Exists(nil, object.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if exists {
+		t.Fatal("expected file to be removed from storage")
 	}
 }

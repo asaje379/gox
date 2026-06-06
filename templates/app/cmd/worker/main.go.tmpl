@@ -11,6 +11,7 @@ import (
 	"{{ .ModulePath }}/internal/config"
 	"{{ .ModulePath }}/internal/database"
 	"{{ .ModulePath }}/internal/queue"
+	"{{ .ModulePath }}/internal/tasks/cleanup_retention"
 	// goadminx:task-imports
 )
 
@@ -29,6 +30,7 @@ func main() {
 	}
 
 	registry := queue.NewRegistry()
+	cleanup_retention.Register(registry)
 	// goadminx:task-registrations
 
 	repository := queue.NewGormRepository(db)

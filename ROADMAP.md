@@ -62,7 +62,7 @@ Convention de statut:
 - [x] Phase 12 - Imports CSV/Excel.
 - [x] Phase 13 - Exports CSV/Excel/PDF.
 - [x] Phase 14 - Cache Redis.
-- [ ] Phase 15 - Retention et nettoyage.
+- [x] Phase 15 - Retention et nettoyage.
 - [ ] Phase 16 - `doctor` assiste par IA.
 - [ ] Phase 17 - CLI en mode web.
 
@@ -648,26 +648,36 @@ Validation de fin de phase:
 
 ## Phase 15 - Retention et nettoyage
 
+Statut: [x] termine et valide
+
 Priorite: moyenne
 
 Objectif: supprimer proprement donnees temporaires, exports et logs expirables.
 
 Livrables:
 
-- Policies par type: uploads temporaires, imports, exports, jobs, audit logs.
-- Tache planifiee interne.
-- Marquage DB des fichiers supprimes.
+- [x] Policies par type: uploads temporaires, imports, exports, jobs, audit logs.
+- [x] Tache planifiee interne.
+- [x] Marquage DB des fichiers supprimes.
 
 Taches:
 
-- [ ] Ajouter config retention.
-- [ ] Ajouter job de cleanup.
-- [ ] Ajouter suppression stockage + DB.
-- [ ] Ajouter logs admin.
+- [x] Ajouter config retention.
+- [x] Ajouter job de cleanup.
+- [x] Ajouter suppression stockage + DB.
+- [x] Ajouter logs admin.
+- [x] Ajouter tests retention et cleanup fichiers expires.
 
 Critere d'acceptation:
 
-- Les fichiers expires sont supprimes du stockage et marques en DB.
+- [x] Les fichiers expires sont supprimes du stockage et marques en DB.
+
+Validation de fin de phase:
+
+- [x] Roadmap mise a jour.
+- [x] Tests ecrits ou ajustes.
+- [x] Tests executes.
+- [x] Commit cree.
 
 ## Phase 16 - `doctor` assiste par IA
 

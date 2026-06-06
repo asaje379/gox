@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"time"
 
 	"gorm.io/gorm"
 )
@@ -14,6 +15,8 @@ type Repository interface {
 	Create(context.Context, *File) error
 	FindByID(context.Context, string) (*File, error)
 	Delete(context.Context, string) error
+	ExpiredBefore(context.Context, time.Time, int) ([]File, error)
+	MarkDeleted(context.Context, string, time.Time) error
 }
 
 func NewRepository(db *gorm.DB) Repository {
@@ -46,6 +49,19 @@ func (r *GormRepository) FindByID(ctx context.Context, id string) (*File, error)
 
 func (r *GormRepository) Delete(ctx context.Context, id string) error {
 	return r.db.WithContext(ctx).Delete(&File{}, "id = ?", id).Error
+}
+
+func (r *GormRepository) ExpiredBefore(ctx context.Context, cutoff time.Time, limit int) ([]File, error) {
+	var files []File
+	statement := r.db.WithContext(ctx).Where("expires_at IS NOT NULL AND expires_at <= ? AND deleted_at IS NULL", cutoff).Order("expires_at asc")
+	if limit > 0 {
+		statement = statement.Limit(limit)
+	}
+	return files, statement.Find(&files).Error
+}
+
+func (r *GormRepository) MarkDeleted(ctx context.Context, id string, when time.Time) error {
+	return r.db.WithContext(ctx).Model(&File{}).Where("id = ?", id).Update("deleted_at", when).Error
 }
 
 type MemoryRepository struct {
@@ -83,5 +99,32 @@ func (r *MemoryRepository) Delete(_ context.Context, id string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	delete(r.files, id)
+	return nil
+}
+
+func (r *MemoryRepository) ExpiredBefore(_ context.Context, cutoff time.Time, limit int) ([]File, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	result := []File{}
+	for _, file := range r.files {
+		if file.ExpiresAt == nil || file.ExpiresAt.After(cutoff) || file.DeletedAt != nil {
+			continue
+		}
+		result = append(result, *file)
+		if limit > 0 && len(result) >= limit {
+			break
+		}
+	}
+	return result, nil
+}
+
+func (r *MemoryRepository) MarkDeleted(_ context.Context, id string, when time.Time) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	file, ok := r.files[id]
+	if !ok {
+		return ErrNotFound
+	}
+	file.DeletedAt = &when
 	return nil
 }

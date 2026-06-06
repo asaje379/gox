@@ -28,6 +28,8 @@ type File struct {
 	Extension    string     `json:"extension"`
 	Visibility   Visibility `json:"visibility" gorm:"index"`
 	Driver       string     `json:"driver"`
+	ExpiresAt    *time.Time `json:"expires_at" gorm:"index"`
+	DeletedAt    *time.Time `json:"deleted_at" gorm:"index"`
 	CreatedAt    time.Time  `json:"created_at"`
 	UpdatedAt    time.Time  `json:"updated_at"`
 }

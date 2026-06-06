@@ -1,0 +1,30 @@
+package cleanup_retention
+
+import (
+	"context"
+	"encoding/json"
+	"log/slog"
+
+	"{{ .ModulePath }}/internal/queue"
+)
+
+const Name = "cleanup_retention"
+
+type Payload struct {
+	DryRun bool `json:"dry_run"`
+}
+
+func Register(registry *queue.Registry) {
+	registry.Register(queue.Handler{Name: Name, Handle: Handle})
+}
+
+func Handle(ctx context.Context, job queue.Job) error {
+	var payload Payload
+	if len(job.Payload) > 0 {
+		if err := json.Unmarshal(job.Payload, &payload); err != nil {
+			return err
+		}
+	}
+	slog.Default().InfoContext(ctx, "retention cleanup requested", "job_id", job.ID, "dry_run", payload.DryRun)
+	return nil
+}

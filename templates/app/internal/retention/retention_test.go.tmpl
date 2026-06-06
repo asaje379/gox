@@ -1,0 +1,30 @@
+package retention
+
+import (
+	"context"
+	"testing"
+	"time"
+)
+
+func TestCleanerRunsRegisteredPolicies(t *testing.T) {
+	cleaner := NewCleaner(nil)
+	cleaner.Register(Target{
+		Policy: Policy{Name: "uploads", TTL: time.Hour, BatchSize: 10},
+		Cleanup: func(_ context.Context, cutoff time.Time, limit int) (int, error) {
+			if limit != 10 {
+				t.Fatalf("expected limit 10, got %d", limit)
+			}
+			if cutoff.After(time.Now()) {
+				t.Fatal("expected cutoff in the past")
+			}
+			return 3, nil
+		},
+	})
+	results, err := cleaner.Run(context.Background(), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 1 || results[0].Deleted != 3 {
+		t.Fatalf("unexpected results %+v", results)
+	}
+}

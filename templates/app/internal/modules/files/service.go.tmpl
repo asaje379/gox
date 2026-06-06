@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 var ErrInvalidFile = errors.New("invalid file")
@@ -108,6 +109,24 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 		return err
 	}
 	return s.repository.Delete(ctx, id)
+}
+
+func (s *Service) CleanupExpired(ctx context.Context, now time.Time, limit int) (int, error) {
+	expired, err := s.repository.ExpiredBefore(ctx, now, limit)
+	if err != nil {
+		return 0, err
+	}
+	count := 0
+	for _, file := range expired {
+		if err := s.storage.Delete(ctx, file.Path); err != nil {
+			return count, err
+		}
+		if err := s.repository.MarkDeleted(ctx, file.ID, now); err != nil {
+			return count, err
+		}
+		count++
+	}
+	return count, nil
 }
 
 func (s *Service) allowedMime(value string) bool {
