@@ -26,3 +26,13 @@ func TestRegistryRun(t *testing.T) {
 		t.Fatalf("expected failing check to be error: %+v", results[1])
 	}
 }
+
+func TestRedisAddressDefaultsPort(t *testing.T) {
+	address, err := redisAddress("localhost")
+	if err != nil {
+		t.Fatalf("redisAddress returned error: %v", err)
+	}
+	if address != "localhost:6379" {
+		t.Fatalf("expected default redis port, got %q", address)
+	}
+}

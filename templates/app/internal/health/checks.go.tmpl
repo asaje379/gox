@@ -3,6 +3,11 @@ package health
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net"
+	"net/url"
+	"os"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -48,4 +53,49 @@ func PostgresCheck(db *gorm.DB) Check {
 			return sqlDB.PingContext(pingCtx)
 		},
 	}
+}
+
+func RedisCheckFromEnv() (Check, bool) {
+	redisURL := os.Getenv("REDIS_URL")
+	if redisURL == "" {
+		return Check{}, false
+	}
+	return RedisCheck(redisURL), true
+}
+
+func RedisCheck(redisURL string) Check {
+	return Check{
+		Name: "redis",
+		Run: func(ctx context.Context) error {
+			address, err := redisAddress(redisURL)
+			if err != nil {
+				return err
+			}
+
+			dialer := net.Dialer{Timeout: 2 * time.Second}
+			conn, err := dialer.DialContext(ctx, "tcp", address)
+			if err != nil {
+				return err
+			}
+			return conn.Close()
+		},
+	}
+}
+
+func redisAddress(redisURL string) (string, error) {
+	if !strings.Contains(redisURL, "://") {
+		redisURL = "redis://" + redisURL
+	}
+
+	parsed, err := url.Parse(redisURL)
+	if err != nil {
+		return "", err
+	}
+	if parsed.Host == "" {
+		return "", fmt.Errorf("invalid redis URL %q", redisURL)
+	}
+	if parsed.Port() == "" {
+		return parsed.Hostname() + ":6379", nil
+	}
+	return parsed.Host, nil
 }
