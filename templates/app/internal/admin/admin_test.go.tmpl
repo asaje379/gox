@@ -57,6 +57,27 @@ func TestAdminLoginAndDashboard(t *testing.T) {
 	}
 }
 
+func TestAdminLoginAllowsAdminAssetsWithCSP(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router, _ := testAdminRouter(t)
+
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/admin/login", nil))
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected login status 200, got %d", response.Code)
+	}
+
+	csp := response.Header().Get("Content-Security-Policy")
+	for _, want := range []string{"style-src", "'nonce-", "script-src", "https://unpkg.com"} {
+		if !strings.Contains(csp, want) {
+			t.Fatalf("expected CSP to contain %q, got %q", want, csp)
+		}
+	}
+	if !strings.Contains(response.Body.String(), `<style nonce="`) {
+		t.Fatalf("expected admin HTML to include a nonce style tag:\n%s", response.Body.String())
+	}
+}
+
 func TestAdminPreferencesSupportFrenchAndDarkTheme(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router, _ := testAdminRouter(t)

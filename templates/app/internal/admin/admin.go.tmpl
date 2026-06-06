@@ -1,6 +1,8 @@
 package admin
 
 import (
+	"crypto/rand"
+	"encoding/base64"
 	"fmt"
 	"html"
 	"net/http"
@@ -229,7 +231,7 @@ func RenderLogin(ctx *gin.Context, message string) {
 	body.WriteString(`</section>`)
 
 	ctx.Header("Content-Type", "text/html; charset=utf-8")
-	ctx.String(http.StatusOK, document(locale, theme, T(locale, "sign_in"), "login", body.String(), nil))
+	ctx.String(http.StatusOK, document(ctx, locale, theme, T(locale, "sign_in"), "login", body.String(), nil))
 }
 
 func RenderDashboard(ctx *gin.Context) {
@@ -326,13 +328,16 @@ func RenderResourceForm(ctx *gin.Context, resource Resource, action string, valu
 
 func renderPage(ctx *gin.Context, title, active, body string) {
 	ctx.Header("Content-Type", "text/html; charset=utf-8")
-	ctx.String(http.StatusOK, document(currentLocale(ctx), currentTheme(ctx), title, active, body, currentResources(ctx)))
+	ctx.String(http.StatusOK, document(ctx, currentLocale(ctx), currentTheme(ctx), title, active, body, currentResources(ctx)))
 }
 
-func document(locale, theme, title, active, body string, resources []Resource) string {
+func document(ctx *gin.Context, locale, theme, title, active, body string, resources []Resource) string {
+	nonce := cspNonce()
+	ctx.Header("Content-Security-Policy", adminCSP(nonce))
+
 	var out strings.Builder
 	out.WriteString(`<!doctype html><html lang="` + esc(locale) + `" data-theme="` + esc(theme) + `"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">`)
-	out.WriteString(`<title>` + esc(title) + `</title><style>` + adminCSS + `</style><script src="https://unpkg.com/htmx.org@1.9.12"></script></head>`)
+	out.WriteString(`<title>` + esc(title) + `</title><style nonce="` + nonce + `">` + adminCSS + `</style><script src="https://unpkg.com/htmx.org@1.9.12"></script></head>`)
 	out.WriteString(`<body><div class="shell" hx-boost="true">`)
 	if active != "login" {
 		out.WriteString(`<aside class="sidebar"><a class="brand" href="/admin"><span>GX</span><strong>GoAdminX</strong></a><nav>`)
@@ -344,6 +349,23 @@ func document(locale, theme, title, active, body string, resources []Resource) s
 	}
 	out.WriteString(`<main class="content">` + body + `</main></div></body></html>`)
 	return out.String()
+}
+
+func adminCSP(nonce string) string {
+	return "default-src 'self'; " +
+		"style-src 'self' 'nonce-" + nonce + "'; " +
+		"script-src 'self' https://unpkg.com; " +
+		"connect-src 'self'; " +
+		"img-src 'self' data:; " +
+		"frame-ancestors 'none'"
+}
+
+func cspNonce() string {
+	var bytes [16]byte
+	if _, err := rand.Read(bytes[:]); err != nil {
+		return "goadminx-admin"
+	}
+	return base64.RawStdEncoding.EncodeToString(bytes[:])
 }
 
 func resourceCard(locale string, resource Resource) string {
@@ -485,18 +507,18 @@ func esc(value string) string {
 var translations = map[string]map[string]string{
 	"en": {
 		"actions": "Actions", "admin_area": "Admin area", "apply": "Apply", "cancel": "Cancel", "create": "Create", "dashboard": "Dashboard", "dashboard_help": "Manage users, permissions, generated resources and operational signals from one consistent workspace.", "dark": "Dark", "delete": "Delete", "edit": "Edit", "email": "Email", "empty_state": "No records yet.", "error_logs": "Error logs", "groups": "Groups", "invalid_credentials": "Invalid admin credentials.", "language": "Language", "light": "Light", "manage": "Manage", "password": "Password", "permissions": "Permissions", "resource": "Resource", "save": "Save", "search": "Search", "sign_in": "Sign in", "sign_in_help": "Use an account created with gox create admin-user.", "system": "System", "theme": "Theme", "total": "Total", "users": "Users",
-		"jobs": "Jobs",
-		"files": "Files",
-		"imports": "Imports",
-		"exports": "Exports",
+		"jobs":      "Jobs",
+		"files":     "Files",
+		"imports":   "Imports",
+		"exports":   "Exports",
 		"retention": "Retention",
 	},
 	"fr": {
 		"actions": "Actions", "admin_area": "Espace admin", "apply": "Appliquer", "cancel": "Annuler", "create": "Creer", "dashboard": "Tableau de bord", "dashboard_help": "Gerez les utilisateurs, permissions, ressources generees et signaux operationnels dans un espace coherent.", "dark": "Sombre", "delete": "Supprimer", "edit": "Modifier", "email": "Email", "empty_state": "Aucun enregistrement pour le moment.", "error_logs": "Erreurs 500", "groups": "Groupes", "invalid_credentials": "Identifiants administrateur invalides.", "language": "Langue", "light": "Clair", "manage": "Gerer", "password": "Mot de passe", "permissions": "Permissions", "resource": "Ressource", "save": "Enregistrer", "search": "Rechercher", "sign_in": "Connexion", "sign_in_help": "Utilisez un compte cree avec gox create admin-user.", "system": "Systeme", "theme": "Theme", "total": "Total", "users": "Utilisateurs",
-		"jobs": "Jobs",
-		"files": "Fichiers",
-		"imports": "Imports",
-		"exports": "Exports",
+		"jobs":      "Jobs",
+		"files":     "Fichiers",
+		"imports":   "Imports",
+		"exports":   "Exports",
 		"retention": "Retention",
 	},
 }
