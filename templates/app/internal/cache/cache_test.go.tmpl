@@ -1,0 +1,48 @@
+package cache
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"strconv"
+	"testing"
+	"time"
+
+	"github.com/gin-gonic/gin"
+)
+
+func TestWithCacheHitMissAndInvalidation(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	store := NewMemoryStore()
+	router := gin.New()
+	var calls int
+	router.GET("/public", WithCache(store, time.Minute, nil, ResourceTags("products")), func(ctx *gin.Context) {
+		calls++
+		ctx.String(http.StatusOK, "call-"+strconv.Itoa(calls))
+	})
+
+	first := httptest.NewRecorder()
+	router.ServeHTTP(first, httptest.NewRequest(http.MethodGet, "/public", nil))
+	if first.Header().Get("X-Cache") != "MISS" || first.Body.String() != "call-1" {
+		t.Fatalf("expected first miss, got cache=%q body=%q", first.Header().Get("X-Cache"), first.Body.String())
+	}
+
+	second := httptest.NewRecorder()
+	router.ServeHTTP(second, httptest.NewRequest(http.MethodGet, "/public", nil))
+	if second.Header().Get("X-Cache") != "HIT" || second.Body.String() != "call-1" {
+		t.Fatalf("expected second hit, got cache=%q body=%q", second.Header().Get("X-Cache"), second.Body.String())
+	}
+
+	InvalidateCRUD(nil, store, "products")
+	third := httptest.NewRecorder()
+	router.ServeHTTP(third, httptest.NewRequest(http.MethodGet, "/public", nil))
+	if third.Header().Get("X-Cache") != "MISS" || third.Body.String() != "call-2" {
+		t.Fatalf("expected miss after invalidation, got cache=%q body=%q", third.Header().Get("X-Cache"), third.Body.String())
+	}
+}
+
+func TestRedisStoreFromEnvShape(t *testing.T) {
+	store := NewRedisStore("redis://localhost:6379/0")
+	if store.URL == "" {
+		t.Fatal("expected redis url")
+	}
+}

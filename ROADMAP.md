@@ -61,7 +61,7 @@ Convention de statut:
 - [x] Phase 11 - Realtime SSE.
 - [x] Phase 12 - Imports CSV/Excel.
 - [x] Phase 13 - Exports CSV/Excel/PDF.
-- [ ] Phase 14 - Cache Redis.
+- [x] Phase 14 - Cache Redis.
 - [ ] Phase 15 - Retention et nettoyage.
 - [ ] Phase 16 - `doctor` assiste par IA.
 - [ ] Phase 17 - CLI en mode web.
@@ -614,27 +614,37 @@ Validation de fin de phase:
 
 ## Phase 14 - Cache Redis
 
+Statut: [x] termine et valide
+
 Priorite: moyenne
 
 Objectif: permettre le cache explicite des routes publiques ou peu changeantes.
 
 Livrables:
 
-- Module `cache`.
-- Helper `WithCache(ttl, keyBuilder)`.
-- Invalidation par tags.
-- Header `X-Cache: HIT/MISS`.
+- [x] Module `cache`.
+- [x] Helper `WithCache(ttl, keyBuilder)`.
+- [x] Invalidation par tags.
+- [x] Header `X-Cache: HIT/MISS`.
 
 Taches:
 
-- [ ] Ajouter client Redis cache.
-- [ ] Ajouter middleware/helper.
-- [ ] Ajouter strategie de tags.
-- [ ] Ajouter invalidation CRUD.
+- [x] Ajouter client Redis cache.
+- [x] Ajouter middleware/helper.
+- [x] Ajouter strategie de tags.
+- [x] Ajouter invalidation CRUD.
+- [x] Ajouter tests cache hit/miss/invalidation.
 
 Critere d'acceptation:
 
-- Une route eligible peut retourner un `HIT` puis etre invalidee apres mutation.
+- [x] Une route eligible peut retourner un `HIT` puis etre invalidee apres mutation.
+
+Validation de fin de phase:
+
+- [x] Roadmap mise a jour.
+- [x] Tests ecrits ou ajustes.
+- [x] Tests executes.
+- [x] Commit cree.
 
 ## Phase 15 - Retention et nettoyage
 

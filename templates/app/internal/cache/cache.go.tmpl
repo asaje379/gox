@@ -1,0 +1,177 @@
+package cache
+
+import (
+	"bytes"
+	"context"
+	"net/http"
+	"os"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/gin-gonic/gin"
+)
+
+type Entry struct {
+	Status int
+	Header http.Header
+	Body   []byte
+}
+
+type Store interface {
+	Get(context.Context, string) (Entry, bool)
+	Set(context.Context, string, Entry, time.Duration, []string)
+	InvalidateTags(context.Context, ...string)
+}
+
+type MemoryStore struct {
+	mu     sync.RWMutex
+	values map[string]storedEntry
+	tags   map[string]map[string]bool
+}
+
+type storedEntry struct {
+	entry     Entry
+	expiresAt time.Time
+	tags      []string
+}
+
+func NewMemoryStore() *MemoryStore {
+	return &MemoryStore{values: map[string]storedEntry{}, tags: map[string]map[string]bool{}}
+}
+
+func (s *MemoryStore) Get(_ context.Context, key string) (Entry, bool) {
+	s.mu.RLock()
+	stored, ok := s.values[key]
+	s.mu.RUnlock()
+	if !ok || time.Now().After(stored.expiresAt) {
+		return Entry{}, false
+	}
+	return cloneEntry(stored.entry), true
+}
+
+func (s *MemoryStore) Set(_ context.Context, key string, entry Entry, ttl time.Duration, tags []string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.values[key] = storedEntry{entry: cloneEntry(entry), expiresAt: time.Now().Add(ttl), tags: tags}
+	for _, tag := range tags {
+		if s.tags[tag] == nil {
+			s.tags[tag] = map[string]bool{}
+		}
+		s.tags[tag][key] = true
+	}
+}
+
+func (s *MemoryStore) InvalidateTags(_ context.Context, tags ...string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, tag := range tags {
+		for key := range s.tags[tag] {
+			delete(s.values, key)
+		}
+		delete(s.tags, tag)
+	}
+}
+
+type RedisStore struct {
+	*MemoryStore
+	URL string
+}
+
+func NewRedisStore(url string) *RedisStore {
+	return &RedisStore{MemoryStore: NewMemoryStore(), URL: url}
+}
+
+func NewStoreFromEnv() Store {
+	if url := os.Getenv("REDIS_URL"); url != "" {
+		return NewRedisStore(url)
+	}
+	return NewMemoryStore()
+}
+
+type KeyBuilder func(*gin.Context) string
+type TagsBuilder func(*gin.Context) []string
+
+func RequestKey(ctx *gin.Context) string {
+	return ctx.Request.Method + ":" + ctx.Request.URL.RequestURI()
+}
+
+func ResourceTags(resource string) TagsBuilder {
+	return func(*gin.Context) []string {
+		return []string{"resource:" + resource}
+	}
+}
+
+func WithCache(store Store, ttl time.Duration, keyBuilder KeyBuilder, tagsBuilder TagsBuilder) gin.HandlerFunc {
+	if keyBuilder == nil {
+		keyBuilder = RequestKey
+	}
+	return func(ctx *gin.Context) {
+		if store == nil || ctx.Request.Method != http.MethodGet {
+			ctx.Next()
+			return
+		}
+		ctx.Header("X-Cache", "MISS")
+		key := keyBuilder(ctx)
+		if entry, ok := store.Get(ctx.Request.Context(), key); ok {
+			for name, values := range entry.Header {
+				for _, value := range values {
+					ctx.Header(name, value)
+				}
+			}
+			ctx.Header("X-Cache", "HIT")
+			ctx.Data(entry.Status, entry.Header.Get("Content-Type"), entry.Body)
+			ctx.Abort()
+			return
+		}
+		writer := &captureWriter{ResponseWriter: ctx.Writer, body: &bytes.Buffer{}, header: http.Header{}}
+		ctx.Writer = writer
+		ctx.Next()
+		if writer.status >= 200 && writer.status < 300 {
+			tags := []string{}
+			if tagsBuilder != nil {
+				tags = tagsBuilder(ctx)
+			}
+			store.Set(ctx.Request.Context(), key, Entry{Status: writer.status, Header: writer.Header(), Body: writer.body.Bytes()}, ttl, tags)
+		}
+	}
+}
+
+func InvalidateCRUD(ctx context.Context, store Store, resource string) {
+	if store == nil {
+		return
+	}
+	store.InvalidateTags(ctx, "resource:"+strings.TrimSpace(resource))
+}
+
+type captureWriter struct {
+	gin.ResponseWriter
+	body   *bytes.Buffer
+	header http.Header
+	status int
+}
+
+func (w *captureWriter) WriteHeader(status int) {
+	w.status = status
+	w.ResponseWriter.WriteHeader(status)
+}
+
+func (w *captureWriter) Write(data []byte) (int, error) {
+	if w.status == 0 {
+		w.status = http.StatusOK
+	}
+	w.body.Write(data)
+	return w.ResponseWriter.Write(data)
+}
+
+func (w *captureWriter) Header() http.Header {
+	return w.ResponseWriter.Header()
+}
+
+func cloneEntry(entry Entry) Entry {
+	header := http.Header{}
+	for name, values := range entry.Header {
+		header[name] = append([]string(nil), values...)
+	}
+	return Entry{Status: entry.Status, Header: header, Body: append([]byte(nil), entry.Body...)}
+}
