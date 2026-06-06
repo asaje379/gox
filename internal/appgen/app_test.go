@@ -45,6 +45,8 @@ func TestGenerateAppCreatesExpectedStructure(t *testing.T) {
 		"internal/modules/auth/service.go",
 		"internal/modules/auth/handler.go",
 		"internal/modules/errorlog/models.go",
+		"internal/modules/exports/models.go",
+		"internal/modules/exports/service.go",
 		"internal/modules/files/models.go",
 		"internal/modules/files/service.go",
 		"internal/modules/files/storage.go",

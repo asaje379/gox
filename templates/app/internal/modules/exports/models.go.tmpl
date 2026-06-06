@@ -1,0 +1,50 @@
+package exports
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"fmt"
+	"time"
+
+	"gorm.io/gorm"
+)
+
+type Status string
+
+const (
+	StatusQueued    Status = "queued"
+	StatusSucceeded Status = "succeeded"
+	StatusFailed    Status = "failed"
+)
+
+type Export struct {
+	ID        string    `json:"id" gorm:"primaryKey;size:32"`
+	Resource  string    `json:"resource" gorm:"index"`
+	Format    string    `json:"format"`
+	Status    Status    `json:"status" gorm:"index"`
+	Path      string    `json:"path"`
+	URL       string    `json:"url" gorm:"-"`
+	Error     string    `json:"error" gorm:"type:text"`
+	ExpiresAt time.Time `json:"expires_at" gorm:"index"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+func (e *Export) BeforeCreate(*gorm.DB) error {
+	if e.ID == "" {
+		e.ID = randomID()
+	}
+	return nil
+}
+
+func AutoMigrate(db *gorm.DB) error {
+	return db.AutoMigrate(&Export{})
+}
+
+func randomID() string {
+	var bytes [16]byte
+	if _, err := rand.Read(bytes[:]); err != nil {
+		return fmt.Sprintf("%d", time.Now().UnixNano())
+	}
+	return hex.EncodeToString(bytes[:])
+}

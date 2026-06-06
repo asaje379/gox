@@ -1,0 +1,72 @@
+package exports
+
+import (
+	"bytes"
+	"context"
+	"time"
+
+	"{{ .ModulePath }}/internal/modules/files"
+	"{{ .ModulePath }}/internal/queue"
+	"{{ .ModulePath }}/internal/realtime"
+)
+
+type Service struct {
+	repository Repository
+	storage    files.Storage
+	queue      queue.Repository
+	hub        *realtime.Hub
+}
+
+func NewService(repository Repository, storage files.Storage, queueRepository queue.Repository, hub *realtime.Hub) *Service {
+	return &Service{repository: repository, storage: storage, queue: queueRepository, hub: hub}
+}
+
+func (s *Service) Request(ctx context.Context, resource, format string, rows []map[string]string) (*Export, error) {
+	export := &Export{Resource: resource, Format: format, Status: StatusQueued, ExpiresAt: time.Now().UTC().Add(24 * time.Hour)}
+	if err := s.repository.Create(ctx, export); err != nil {
+		return nil, err
+	}
+	if s.queue != nil {
+		_, _ = queue.Publish(ctx, s.queue, nil, "export_"+resource, map[string]string{"export_id": export.ID})
+	}
+	if err := s.generate(ctx, export, rows); err != nil {
+		export.Status = StatusFailed
+		export.Error = err.Error()
+		_ = s.repository.Update(ctx, export)
+		return export, err
+	}
+	return export, nil
+}
+
+func (s *Service) Find(ctx context.Context, id string) (*Export, error) {
+	export, err := s.repository.FindByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if export.Path != "" {
+		export.URL, _ = s.storage.TemporaryURL(ctx, export.Path, time.Until(export.ExpiresAt))
+	}
+	return export, nil
+}
+
+func (s *Service) generate(ctx context.Context, export *Export, rows []map[string]string) error {
+	payload, extension, err := Generate(export.Format, rows)
+	if err != nil {
+		return err
+	}
+	object, err := s.storage.Put(ctx, "exports/"+export.ID+"."+extension, bytes.NewReader(payload))
+	if err != nil {
+		return err
+	}
+	export.Path = object.Path
+	export.Format = extension
+	export.Status = StatusSucceeded
+	export.URL, _ = s.storage.TemporaryURL(ctx, export.Path, time.Until(export.ExpiresAt))
+	if err := s.repository.Update(ctx, export); err != nil {
+		return err
+	}
+	if s.hub != nil {
+		s.hub.Publish("admin", "export.ready", map[string]any{"id": export.ID, "resource": export.Resource, "url": export.URL})
+	}
+	return nil
+}

@@ -1,0 +1,91 @@
+package exports
+
+import (
+	"context"
+	"errors"
+	"sync"
+
+	"gorm.io/gorm"
+)
+
+var ErrNotFound = errors.New("export not found")
+
+type Repository interface {
+	Create(context.Context, *Export) error
+	FindByID(context.Context, string) (*Export, error)
+	Update(context.Context, *Export) error
+}
+
+func NewRepository(db *gorm.DB) Repository {
+	if db == nil {
+		return NewMemoryRepository()
+	}
+	return NewGormRepository(db)
+}
+
+type GormRepository struct {
+	db *gorm.DB
+}
+
+func NewGormRepository(db *gorm.DB) *GormRepository {
+	return &GormRepository{db: db}
+}
+
+func (r *GormRepository) Create(ctx context.Context, export *Export) error {
+	return r.db.WithContext(ctx).Create(export).Error
+}
+
+func (r *GormRepository) FindByID(ctx context.Context, id string) (*Export, error) {
+	var export Export
+	err := r.db.WithContext(ctx).Where("id = ?", id).First(&export).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrNotFound
+	}
+	return &export, err
+}
+
+func (r *GormRepository) Update(ctx context.Context, export *Export) error {
+	return r.db.WithContext(ctx).Save(export).Error
+}
+
+type MemoryRepository struct {
+	mu      sync.RWMutex
+	exports map[string]*Export
+}
+
+func NewMemoryRepository() *MemoryRepository {
+	return &MemoryRepository{exports: map[string]*Export{}}
+}
+
+func (r *MemoryRepository) Create(_ context.Context, export *Export) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if export.ID == "" {
+		export.ID = randomID()
+	}
+	copy := *export
+	r.exports[export.ID] = &copy
+	return nil
+}
+
+func (r *MemoryRepository) FindByID(_ context.Context, id string) (*Export, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	export, ok := r.exports[id]
+	if !ok {
+		return nil, ErrNotFound
+	}
+	copy := *export
+	return &copy, nil
+}
+
+func (r *MemoryRepository) Update(_ context.Context, export *Export) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if _, ok := r.exports[export.ID]; !ok {
+		return ErrNotFound
+	}
+	copy := *export
+	r.exports[export.ID] = &copy
+	return nil
+}

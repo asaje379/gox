@@ -1,0 +1,51 @@
+package exports
+
+import (
+	"errors"
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+)
+
+type Handler struct {
+	service *Service
+}
+
+func NewHandler(service *Service) *Handler {
+	return &Handler{service: service}
+}
+
+func RegisterRoutes(group *gin.RouterGroup, handler *Handler) {
+	group.POST("/:resource", handler.Request)
+	group.GET("/:id", handler.Get)
+}
+
+func (h *Handler) Request(ctx *gin.Context) {
+	var input struct {
+		Format string              `json:"format"`
+		Rows   []map[string]string `json:"rows"`
+	}
+	if err := ctx.ShouldBindJSON(&input); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid request"})
+		return
+	}
+	export, err := h.service.Request(ctx.Request.Context(), ctx.Param("resource"), input.Format, input.Rows)
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error(), "export": export})
+		return
+	}
+	ctx.JSON(http.StatusAccepted, export)
+}
+
+func (h *Handler) Get(ctx *gin.Context) {
+	export, err := h.service.Find(ctx.Request.Context(), ctx.Param("id"))
+	if err != nil {
+		status := http.StatusInternalServerError
+		if errors.Is(err, ErrNotFound) {
+			status = http.StatusNotFound
+		}
+		ctx.JSON(status, gin.H{"error": err.Error()})
+		return
+	}
+	ctx.JSON(http.StatusOK, export)
+}

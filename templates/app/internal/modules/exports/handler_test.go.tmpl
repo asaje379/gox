@@ -1,0 +1,55 @@
+package exports
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/gin-gonic/gin"
+
+	"{{ .ModulePath }}/internal/modules/files"
+	"{{ .ModulePath }}/internal/queue"
+)
+
+func TestRequestAndFetchCSVExport(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	service := NewService(NewMemoryRepository(), files.NewDiskStorage(t.TempDir()), queue.NewMemoryRepository(), nil)
+	RegisterRoutes(router.Group("/api/exports"), NewHandler(service))
+
+	body := bytes.NewBufferString(`{"format":"csv","rows":[{"name":"Coffee","price":"12"}]}`)
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/api/exports/products", body))
+	if response.Code != http.StatusAccepted {
+		t.Fatalf("expected status 202, got %d: %s", response.Code, response.Body.String())
+	}
+	var export Export
+	if err := json.Unmarshal(response.Body.Bytes(), &export); err != nil {
+		t.Fatal(err)
+	}
+	if export.Status != StatusSucceeded || export.URL == "" {
+		t.Fatalf("expected ready export with url, got %+v", export)
+	}
+
+	getResponse := httptest.NewRecorder()
+	router.ServeHTTP(getResponse, httptest.NewRequest(http.MethodGet, "/api/exports/"+export.ID, nil))
+	if getResponse.Code != http.StatusOK {
+		t.Fatalf("expected get status 200, got %d", getResponse.Code)
+	}
+}
+
+func TestGenerateCSV(t *testing.T) {
+	rows := []map[string]string{
+		{"name": "Coffee", "price": "12"},
+	}
+	payload, extension, err := Generate("csv", rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if extension != "csv" || !strings.Contains(string(payload), "Coffee") {
+		t.Fatalf("unexpected csv export %s %q", extension, string(payload))
+	}
+}

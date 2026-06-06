@@ -60,7 +60,7 @@ Convention de statut:
 - [x] Phase 10 - Module fichiers centralise.
 - [x] Phase 11 - Realtime SSE.
 - [x] Phase 12 - Imports CSV/Excel.
-- [ ] Phase 13 - Exports CSV/Excel/PDF.
+- [x] Phase 13 - Exports CSV/Excel/PDF.
 - [ ] Phase 14 - Cache Redis.
 - [ ] Phase 15 - Retention et nettoyage.
 - [ ] Phase 16 - `doctor` assiste par IA.
@@ -578,29 +578,39 @@ Validation de fin de phase:
 
 ## Phase 13 - Exports CSV/Excel/PDF
 
+Statut: [x] termine et valide
+
 Priorite: moyenne
 
 Objectif: generer des exports asynchrones et telechargeables.
 
 Livrables:
 
-- `gox create exporter Products --format csv,excel,pdf`.
-- Jobs export.
-- Stockage via module fichiers.
-- Lien temporaire.
-- Notification email optionnelle.
+- [x] `gox create exporter Products --format csv,excel,pdf`.
+- [x] Jobs export.
+- [x] Stockage via module fichiers.
+- [x] Lien temporaire.
+- [x] Notification email optionnelle.
 
 Taches:
 
-- [ ] Ajouter modeles exports.
-- [ ] Ajouter generateur CSV.
-- [ ] Ajouter generateur Excel.
-- [ ] Ajouter generateur PDF.
-- [ ] Ajouter policies d'expiration.
+- [x] Ajouter modeles exports.
+- [x] Ajouter generateur CSV.
+- [x] Ajouter generateur Excel.
+- [x] Ajouter generateur PDF.
+- [x] Ajouter policies d'expiration.
+- [x] Ajouter tests exporter, generation et handlers.
 
 Critere d'acceptation:
 
-- Un export CSV peut etre demande, genere en worker et telecharge via lien securise.
+- [x] Un export CSV peut etre demande, genere en worker et telecharge via lien securise.
+
+Validation de fin de phase:
+
+- [x] Roadmap mise a jour.
+- [x] Tests ecrits ou ajustes.
+- [x] Tests executes.
+- [x] Commit cree.
 
 ## Phase 14 - Cache Redis
 

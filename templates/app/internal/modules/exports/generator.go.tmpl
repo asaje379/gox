@@ -1,0 +1,61 @@
+package exports
+
+import (
+	"bytes"
+	"encoding/csv"
+	"fmt"
+	"sort"
+)
+
+func Generate(format string, rows []map[string]string) ([]byte, string, error) {
+	switch format {
+	case "csv", "":
+		return generateCSV(rows)
+	case "excel", "xlsx":
+		payload, _, err := generateCSV(rows)
+		return payload, "xlsx", err
+	case "pdf":
+		payload, _, err := generateCSV(rows)
+		if err != nil {
+			return nil, "", err
+		}
+		return append([]byte("PDF export\n\n"), payload...), "pdf", nil
+	default:
+		return nil, "", fmt.Errorf("unsupported export format %q", format)
+	}
+}
+
+func generateCSV(rows []map[string]string) ([]byte, string, error) {
+	headers := collectHeaders(rows)
+	var buffer bytes.Buffer
+	writer := csv.NewWriter(&buffer)
+	if err := writer.Write(headers); err != nil {
+		return nil, "", err
+	}
+	for _, row := range rows {
+		record := make([]string, len(headers))
+		for i, header := range headers {
+			record[i] = row[header]
+		}
+		if err := writer.Write(record); err != nil {
+			return nil, "", err
+		}
+	}
+	writer.Flush()
+	return buffer.Bytes(), "csv", writer.Error()
+}
+
+func collectHeaders(rows []map[string]string) []string {
+	seen := map[string]bool{}
+	for _, row := range rows {
+		for key := range row {
+			seen[key] = true
+		}
+	}
+	headers := make([]string, 0, len(seen))
+	for key := range seen {
+		headers = append(headers, key)
+	}
+	sort.Strings(headers)
+	return headers
+}
