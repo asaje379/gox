@@ -59,7 +59,7 @@ Convention de statut:
 - [x] Phase 9 - Worker et jobs async.
 - [x] Phase 10 - Module fichiers centralise.
 - [x] Phase 11 - Realtime SSE.
-- [ ] Phase 12 - Imports CSV/Excel.
+- [x] Phase 12 - Imports CSV/Excel.
 - [ ] Phase 13 - Exports CSV/Excel/PDF.
 - [ ] Phase 14 - Cache Redis.
 - [ ] Phase 15 - Retention et nettoyage.
@@ -540,31 +540,41 @@ Validation de fin de phase:
 
 ## Phase 12 - Imports CSV/Excel
 
+Statut: [x] termine et valide
+
 Priorite: moyenne
 
 Objectif: standardiser les imports volumineux en deux temps.
 
 Livrables:
 
-- `gox create importer Products --source csv,excel`.
-- Upload via module fichiers.
-- Parsing async worker.
-- Table temporaire.
-- Preview et validation.
-- Progression SSE.
+- [x] `gox create importer Products --source csv,excel`.
+- [x] Upload via module fichiers.
+- [x] Parsing async worker.
+- [x] Table temporaire.
+- [x] Preview et validation.
+- [x] Progression SSE.
 
 Taches:
 
-- [ ] Ajouter modeles imports.
-- [ ] Ajouter parser CSV.
-- [ ] Ajouter parser Excel.
-- [ ] Ajouter stockage temporaire.
-- [ ] Ajouter validation ligne par ligne.
-- [ ] Ajouter endpoints progress et confirmation.
+- [x] Ajouter modeles imports.
+- [x] Ajouter parser CSV.
+- [x] Ajouter parser Excel.
+- [x] Ajouter stockage temporaire.
+- [x] Ajouter validation ligne par ligne.
+- [x] Ajouter endpoints progress et confirmation.
+- [x] Ajouter tests importer, parser et handlers.
 
 Critere d'acceptation:
 
-- Un import CSV peut etre uploade, parse, valide et confirme sans bloquer HTTP.
+- [x] Un import CSV peut etre uploade, parse, valide et confirme sans bloquer HTTP.
+
+Validation de fin de phase:
+
+- [x] Roadmap mise a jour.
+- [x] Tests ecrits ou ajustes.
+- [x] Tests executes.
+- [x] Commit cree.
 
 ## Phase 13 - Exports CSV/Excel/PDF
 

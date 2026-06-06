@@ -48,6 +48,8 @@ func TestGenerateAppCreatesExpectedStructure(t *testing.T) {
 		"internal/modules/files/models.go",
 		"internal/modules/files/service.go",
 		"internal/modules/files/storage.go",
+		"internal/modules/imports/models.go",
+		"internal/modules/imports/service.go",
 		"internal/modules/rbac/models.go",
 		"internal/modules/rbac/permissions.go",
 		"internal/modules/rbac/service.go",

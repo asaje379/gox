@@ -1,0 +1,65 @@
+package imports
+
+import (
+	"bytes"
+	"encoding/json"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/gin-gonic/gin"
+)
+
+func TestCSVImportPreviewAndConfirm(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	service := NewService(NewMemoryRepository(), nil)
+	RegisterRoutes(router.Group("/api/imports"), NewHandler(service))
+
+	body := &bytes.Buffer{}
+	writer := multipart.NewWriter(body)
+	part, err := writer.CreateFormFile("file", "products.csv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	part.Write([]byte("name,price\nCoffee,12\nTea,7\n"))
+	writer.Close()
+
+	uploadResponse := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodPost, "/api/imports/resources/products", body)
+	request.Header.Set("Content-Type", writer.FormDataContentType())
+	router.ServeHTTP(uploadResponse, request)
+	if uploadResponse.Code != http.StatusAccepted {
+		t.Fatalf("expected upload status 202, got %d: %s", uploadResponse.Code, uploadResponse.Body.String())
+	}
+	var batch Batch
+	if err := json.Unmarshal(uploadResponse.Body.Bytes(), &batch); err != nil {
+		t.Fatal(err)
+	}
+	if batch.TotalRows != 2 || batch.ValidRows != 2 || batch.Status != StatusParsed {
+		t.Fatalf("unexpected batch %+v", batch)
+	}
+
+	previewResponse := httptest.NewRecorder()
+	router.ServeHTTP(previewResponse, httptest.NewRequest(http.MethodGet, "/api/imports/batches/"+batch.ID+"/preview", nil))
+	if previewResponse.Code != http.StatusOK {
+		t.Fatalf("expected preview status 200, got %d", previewResponse.Code)
+	}
+
+	confirmResponse := httptest.NewRecorder()
+	router.ServeHTTP(confirmResponse, httptest.NewRequest(http.MethodPost, "/api/imports/batches/"+batch.ID+"/confirm", nil))
+	if confirmResponse.Code != http.StatusOK {
+		t.Fatalf("expected confirm status 200, got %d", confirmResponse.Code)
+	}
+}
+
+func TestParseCSVDetectsInvalidRows(t *testing.T) {
+	rows, err := ParseCSV(bytes.NewBufferString("name,price\nCoffee\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 1 || rows[0].Error == "" {
+		t.Fatalf("expected invalid row, got %+v", rows)
+	}
+}

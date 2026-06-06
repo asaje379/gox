@@ -1,0 +1,115 @@
+package imports
+
+import (
+	"context"
+	"errors"
+	"sync"
+
+	"gorm.io/gorm"
+)
+
+var ErrNotFound = errors.New("import batch not found")
+
+type Repository interface {
+	CreateBatch(context.Context, *Batch, []Row) error
+	FindBatch(context.Context, string) (*Batch, []Row, error)
+	UpdateBatch(context.Context, *Batch) error
+}
+
+func NewRepository(db *gorm.DB) Repository {
+	if db == nil {
+		return NewMemoryRepository()
+	}
+	return NewGormRepository(db)
+}
+
+type GormRepository struct {
+	db *gorm.DB
+}
+
+func NewGormRepository(db *gorm.DB) *GormRepository {
+	return &GormRepository{db: db}
+}
+
+func (r *GormRepository) CreateBatch(ctx context.Context, batch *Batch, rows []Row) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(batch).Error; err != nil {
+			return err
+		}
+		for i := range rows {
+			rows[i].BatchID = batch.ID
+		}
+		if len(rows) > 0 {
+			return tx.Create(&rows).Error
+		}
+		return nil
+	})
+}
+
+func (r *GormRepository) FindBatch(ctx context.Context, id string) (*Batch, []Row, error) {
+	var batch Batch
+	if err := r.db.WithContext(ctx).Where("id = ?", id).First(&batch).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil, ErrNotFound
+		}
+		return nil, nil, err
+	}
+	var rows []Row
+	return &batch, rows, r.db.WithContext(ctx).Where("batch_id = ?", id).Order("number asc").Find(&rows).Error
+}
+
+func (r *GormRepository) UpdateBatch(ctx context.Context, batch *Batch) error {
+	return r.db.WithContext(ctx).Save(batch).Error
+}
+
+type MemoryRepository struct {
+	mu      sync.RWMutex
+	batches map[string]*Batch
+	rows    map[string][]Row
+}
+
+func NewMemoryRepository() *MemoryRepository {
+	return &MemoryRepository{batches: map[string]*Batch{}, rows: map[string][]Row{}}
+}
+
+func (r *MemoryRepository) CreateBatch(_ context.Context, batch *Batch, rows []Row) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if batch.ID == "" {
+		batch.ID = randomID()
+	}
+	for i := range rows {
+		if rows[i].ID == "" {
+			rows[i].ID = randomID()
+		}
+		rows[i].BatchID = batch.ID
+	}
+	copyBatch := *batch
+	copyRows := append([]Row(nil), rows...)
+	r.batches[batch.ID] = &copyBatch
+	r.rows[batch.ID] = copyRows
+	return nil
+}
+
+func (r *MemoryRepository) FindBatch(_ context.Context, id string) (*Batch, []Row, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	batch, ok := r.batches[id]
+	if !ok {
+		return nil, nil, ErrNotFound
+	}
+	copyBatch := *batch
+	copyRows := append([]Row(nil), r.rows[id]...)
+	return &copyBatch, copyRows, nil
+}
+
+func (r *MemoryRepository) UpdateBatch(_ context.Context, batch *Batch) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if _, ok := r.batches[batch.ID]; !ok {
+		return ErrNotFound
+	}
+	copyBatch := *batch
+	r.batches[batch.ID] = &copyBatch
+	return nil
+}

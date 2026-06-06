@@ -1,0 +1,66 @@
+package imports
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"fmt"
+	"time"
+
+	"gorm.io/gorm"
+)
+
+type Status string
+
+const (
+	StatusUploaded  Status = "uploaded"
+	StatusParsed    Status = "parsed"
+	StatusConfirmed Status = "confirmed"
+	StatusFailed    Status = "failed"
+)
+
+type Batch struct {
+	ID        string    `json:"id" gorm:"primaryKey;size:32"`
+	Resource  string    `json:"resource" gorm:"index"`
+	Source    string    `json:"source"`
+	Status    Status    `json:"status" gorm:"index"`
+	TotalRows int       `json:"total_rows"`
+	ValidRows int       `json:"valid_rows"`
+	ErrorRows int       `json:"error_rows"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+type Row struct {
+	ID        string    `json:"id" gorm:"primaryKey;size:32"`
+	BatchID   string    `json:"batch_id" gorm:"index"`
+	Number    int       `json:"number"`
+	Raw       string    `json:"raw" gorm:"type:text"`
+	Error     string    `json:"error" gorm:"type:text"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+func (b *Batch) BeforeCreate(*gorm.DB) error {
+	if b.ID == "" {
+		b.ID = randomID()
+	}
+	return nil
+}
+
+func (r *Row) BeforeCreate(*gorm.DB) error {
+	if r.ID == "" {
+		r.ID = randomID()
+	}
+	return nil
+}
+
+func AutoMigrate(db *gorm.DB) error {
+	return db.AutoMigrate(&Batch{}, &Row{})
+}
+
+func randomID() string {
+	var bytes [16]byte
+	if _, err := rand.Read(bytes[:]); err != nil {
+		return fmt.Sprintf("%d", time.Now().UnixNano())
+	}
+	return hex.EncodeToString(bytes[:])
+}

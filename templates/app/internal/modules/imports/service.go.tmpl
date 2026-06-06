@@ -1,0 +1,77 @@
+package imports
+
+import (
+	"context"
+	"io"
+
+	"{{ .ModulePath }}/internal/realtime"
+)
+
+type Service struct {
+	repository Repository
+	hub        *realtime.Hub
+}
+
+func NewService(repository Repository, hub *realtime.Hub) *Service {
+	return &Service{repository: repository, hub: hub}
+}
+
+func (s *Service) UploadCSV(ctx context.Context, resource string, reader io.Reader) (*Batch, error) {
+	parsed, err := ParseCSV(reader)
+	if err != nil {
+		return nil, err
+	}
+	rows := make([]Row, 0, len(parsed))
+	batch := &Batch{Resource: resource, Source: "csv", Status: StatusParsed, TotalRows: len(parsed)}
+	for _, parsedRow := range parsed {
+		row := Row{Number: parsedRow.Number, Raw: encodeRow(parsedRow), Error: parsedRow.Error}
+		if row.Error == "" {
+			batch.ValidRows++
+		} else {
+			batch.ErrorRows++
+		}
+		rows = append(rows, row)
+	}
+	if err := s.repository.CreateBatch(ctx, batch, rows); err != nil {
+		return nil, err
+	}
+	s.publish(batch, "import.parsed")
+	return batch, nil
+}
+
+func (s *Service) Preview(ctx context.Context, id string) (*Batch, []ParsedRow, error) {
+	batch, rows, err := s.repository.FindBatch(ctx, id)
+	if err != nil {
+		return nil, nil, err
+	}
+	preview := make([]ParsedRow, 0, len(rows))
+	for _, row := range rows {
+		preview = append(preview, ParsedRow{Number: row.Number, Values: decodeRow(row.Raw), Error: row.Error})
+	}
+	return batch, preview, nil
+}
+
+func (s *Service) Confirm(ctx context.Context, id string) (*Batch, error) {
+	batch, _, err := s.repository.FindBatch(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	batch.Status = StatusConfirmed
+	if err := s.repository.UpdateBatch(ctx, batch); err != nil {
+		return nil, err
+	}
+	s.publish(batch, "import.confirmed")
+	return batch, nil
+}
+
+func (s *Service) publish(batch *Batch, event string) {
+	if s.hub == nil {
+		return
+	}
+	s.hub.Publish("admin", event, map[string]any{
+		"id":         batch.ID,
+		"resource":   batch.Resource,
+		"status":     batch.Status,
+		"total_rows": batch.TotalRows,
+	})
+}

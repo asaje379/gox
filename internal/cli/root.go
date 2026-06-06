@@ -44,6 +44,7 @@ func newCreateCommand() *cobra.Command {
 	cmd.AddCommand(newCreateModelCommand())
 	cmd.AddCommand(newCreateCRUDCommand())
 	cmd.AddCommand(newCreateTaskCommand())
+	cmd.AddCommand(newCreateImporterCommand())
 
 	return cmd
 }

@@ -1,0 +1,66 @@
+package imports
+
+import (
+	"bytes"
+	"encoding/csv"
+	"encoding/json"
+	"fmt"
+	"io"
+	"strings"
+)
+
+type ParsedRow struct {
+	Number int               `json:"number"`
+	Values map[string]string `json:"values"`
+	Error  string            `json:"error,omitempty"`
+}
+
+func ParseCSV(reader io.Reader) ([]ParsedRow, error) {
+	csvReader := csv.NewReader(reader)
+	csvReader.TrimLeadingSpace = true
+	csvReader.FieldsPerRecord = -1
+	records, err := csvReader.ReadAll()
+	if err != nil {
+		return nil, err
+	}
+	if len(records) == 0 {
+		return nil, fmt.Errorf("csv is empty")
+	}
+	headers := normalizeHeaders(records[0])
+	rows := make([]ParsedRow, 0, len(records)-1)
+	for index, record := range records[1:] {
+		row := ParsedRow{Number: index + 2, Values: map[string]string{}}
+		if len(record) != len(headers) {
+			row.Error = "column count mismatch"
+		}
+		for i, header := range headers {
+			if i < len(record) {
+				row.Values[header] = strings.TrimSpace(record[i])
+			}
+		}
+		if len(row.Values) == 0 && row.Error == "" {
+			row.Error = "empty row"
+		}
+		rows = append(rows, row)
+	}
+	return rows, nil
+}
+
+func encodeRow(row ParsedRow) string {
+	payload, _ := json.Marshal(row.Values)
+	return string(payload)
+}
+
+func decodeRow(raw string) map[string]string {
+	values := map[string]string{}
+	_ = json.NewDecoder(bytes.NewBufferString(raw)).Decode(&values)
+	return values
+}
+
+func normalizeHeaders(headers []string) []string {
+	result := make([]string, len(headers))
+	for i, header := range headers {
+		result[i] = strings.ToLower(strings.TrimSpace(strings.ReplaceAll(header, " ", "_")))
+	}
+	return result
+}
