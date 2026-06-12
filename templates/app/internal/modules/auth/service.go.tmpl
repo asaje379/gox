@@ -13,6 +13,7 @@ import (
 )
 
 var ErrInvalidCredentials = errors.New("invalid credentials")
+var ErrPasswordTooWeak = errors.New("password must be at least 8 characters")
 
 type RegisterInput struct {
 	Name     string
@@ -68,6 +69,9 @@ func NewService(repository Repository, cfg config.Config) *Service {
 func (s *Service) Register(ctx context.Context, input RegisterInput) (TokenPair, error) {
 	if strings.TrimSpace(input.Email) == "" || input.Password == "" {
 		return TokenPair{}, ErrInvalidCredentials
+	}
+	if len(input.Password) < 8 {
+		return TokenPair{}, ErrPasswordTooWeak
 	}
 
 	hash, err := HashPassword(input.Password)
@@ -140,6 +144,9 @@ func (s *Service) ForgotPassword(ctx context.Context, email string) (ResetTokenR
 func (s *Service) ResetPassword(ctx context.Context, token, password string) error {
 	if token == "" || password == "" {
 		return ErrInvalidCredentials
+	}
+	if len(password) < 8 {
+		return ErrPasswordTooWeak
 	}
 
 	reset, err := s.repository.FindPasswordResetByHash(ctx, hashToken(token))

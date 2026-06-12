@@ -91,12 +91,11 @@ func (h *Handler) ForgotPassword(ctx *gin.Context) {
 		return
 	}
 
-	result, err := h.service.ForgotPassword(ctx.Request.Context(), input.Email)
-	if err != nil {
+	if _, err := h.service.ForgotPassword(ctx.Request.Context(), input.Email); err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
-	ctx.JSON(http.StatusOK, gin.H{"status": "ok", "reset_token": result.Token})
+	ctx.JSON(http.StatusOK, gin.H{"status": "ok", "message": "If an account with that email exists, a reset link has been sent."})
 }
 
 func (h *Handler) ResetPassword(ctx *gin.Context) {

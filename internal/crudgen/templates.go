@@ -78,6 +78,7 @@ var ErrNotFound = errors.New("{{ .Spec.Name }} not found")
 
 type Repository interface {
 	List(context.Context, shared.ListQuery) ([]{{ .Spec.Name }}, int64, error)
+	ListDeleted(context.Context, shared.ListQuery) ([]{{ .Spec.Name }}, int64, error)
 	GetByID(context.Context, string) (*{{ .Spec.Name }}, error)
 	Create(context.Context, *{{ .Spec.Name }}) error
 	Update(context.Context, *{{ .Spec.Name }}) error
@@ -124,6 +125,8 @@ func (r *GormRepository) List(ctx context.Context, query shared.ListQuery) ([]{{
 	statement = statement.Order(fmt.Sprintf("%s %s", sort, query.Order))
 	if query.Page != 0 {
 		statement = statement.Offset((query.Page - 1) * query.PerPage).Limit(query.PerPage)
+	} else {
+		statement = statement.Limit(shared.MaxSafeResults)
 	}
 
 	return items, total, statement.Find(&items).Error
@@ -136,6 +139,36 @@ func (r *GormRepository) GetByID(ctx context.Context, id string) (*{{ .Spec.Name
 		return nil, ErrNotFound
 	}
 	return &item, err
+}
+
+func (r *GormRepository) ListDeleted(ctx context.Context, query shared.ListQuery) ([]{{ .Spec.Name }}, int64, error) {
+	var items []{{ .Spec.Name }}
+	statement := r.db.WithContext(ctx).Unscoped().Model(&{{ .Spec.Name }}{}).Where("deleted_at IS NOT NULL")
+{{- $stringFields := stringFields .Spec.Fields }}
+{{- if $stringFields }}
+	if query.Search != "" {
+		search := "%" + strings.ToLower(query.Search) + "%"
+		statement = statement.Where({{ range $index, $field := $stringFields }}{{ if $index }}+" OR "+{{ end }}"LOWER({{ .JSON }}) LIKE ?"{{ end }}, {{ range $index, $field := $stringFields }}{{ if $index }}, {{ end }}search{{ end }})
+	}
+{{- end }}
+
+	var total int64
+	if err := statement.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+
+	sort := safeSort(query.Sort)
+	if sort == "" {
+		sort = "deleted_at"
+	}
+	statement = statement.Order(fmt.Sprintf("%s %s", sort, query.Order))
+	if query.Page != 0 {
+		statement = statement.Offset((query.Page - 1) * query.PerPage).Limit(query.PerPage)
+	} else {
+		statement = statement.Limit(shared.MaxSafeResults)
+	}
+
+	return items, total, statement.Find(&items).Error
 }
 
 func (r *GormRepository) Create(ctx context.Context, item *{{ .Spec.Name }}) error {
@@ -204,6 +237,10 @@ func (r *MemoryRepository) GetByID(_ context.Context, id string) (*{{ .Spec.Name
 	}
 	copy := *item
 	return &copy, nil
+}
+
+func (r *MemoryRepository) ListDeleted(_ context.Context, query shared.ListQuery) ([]{{ .Spec.Name }}, int64, error) {
+	return nil, 0, nil
 }
 
 func (r *MemoryRepository) Create(_ context.Context, item *{{ .Spec.Name }}) error {
@@ -276,6 +313,10 @@ func NewService(repository Repository) *Service {
 
 func (s *Service) List(ctx context.Context, query shared.ListQuery) ([]{{ .Spec.Name }}, int64, error) {
 	return s.repository.List(ctx, query)
+}
+
+func (s *Service) ListDeleted(ctx context.Context, query shared.ListQuery) ([]{{ .Spec.Name }}, int64, error) {
+	return s.repository.ListDeleted(ctx, query)
 }
 
 func (s *Service) GetByID(ctx context.Context, id string) (*{{ .Spec.Name }}, error) {
@@ -495,6 +536,9 @@ func RegisterAdminRoutes(group *gin.RouterGroup, handler *Handler) {
 	group.GET("/resources/{{ .Spec.Route }}/:id/edit", handler.AdminEdit)
 	group.POST("/resources/{{ .Spec.Route }}/:id", handler.AdminUpdate)
 	group.POST("/resources/{{ .Spec.Route }}/:id/delete", handler.AdminDelete)
+	group.GET("/resources/{{ .Spec.Route }}/trash", handler.AdminTrash)
+	group.POST("/resources/{{ .Spec.Route }}/:id/restore", handler.AdminRestore)
+	group.POST("/resources/{{ .Spec.Route }}/:id/force-delete", handler.AdminForceDelete)
 }
 
 func (h *Handler) AdminList(ctx *gin.Context) {
@@ -552,6 +596,34 @@ func (h *Handler) AdminDelete(ctx *gin.Context) {
 		return
 	}
 	ctx.Redirect(http.StatusFound, "/admin/resources/{{ .Spec.Route }}?notice=deleted")
+}
+
+func (h *Handler) AdminTrash(ctx *gin.Context) {
+	query := shared.ParseListQuery(ctx, 50)
+	items, total, err := h.service.ListDeleted(ctx.Request.Context(), query)
+	if err != nil {
+		ctx.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	resource := AdminResource()
+	resource.Route = resource.Route + "/trash"
+	admin.RenderTrashList(ctx, resource, adminRows(items), shared.NewListMeta(query, total), ctx.Query("notice"))
+}
+
+func (h *Handler) AdminRestore(ctx *gin.Context) {
+	if err := h.service.Restore(ctx.Request.Context(), ctx.Param("id")); err != nil {
+		ctx.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	ctx.Redirect(http.StatusFound, "/admin/resources/{{ .Spec.Route }}/trash?notice=restored")
+}
+
+func (h *Handler) AdminForceDelete(ctx *gin.Context) {
+	if err := h.service.ForceDelete(ctx.Request.Context(), ctx.Param("id")); err != nil {
+		ctx.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	ctx.Redirect(http.StatusFound, "/admin/resources/{{ .Spec.Route }}/trash?notice=permanently_deleted")
 }
 
 func adminRows(items []{{ .Spec.Name }}) []admin.Row {

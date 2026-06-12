@@ -18,6 +18,8 @@ type Repository interface {
 	ListUsers(context.Context) ([]User, error)
 	FindUserByEmail(context.Context, string) (*User, error)
 	FindUserByID(context.Context, string) (*User, error)
+	UpdateUser(context.Context, *User) error
+	DeleteUser(context.Context, string) error
 	CreateRefreshToken(context.Context, *RefreshToken) error
 	FindRefreshTokenByHash(context.Context, string) (*RefreshToken, error)
 	RevokeRefreshToken(context.Context, string) error
@@ -51,6 +53,14 @@ func (r *GormRepository) ListUsers(ctx context.Context) ([]User, error) {
 	var users []User
 	err := r.db.WithContext(ctx).Order("created_at asc").Find(&users).Error
 	return users, err
+}
+
+func (r *GormRepository) UpdateUser(ctx context.Context, user *User) error {
+	return r.db.WithContext(ctx).Save(user).Error
+}
+
+func (r *GormRepository) DeleteUser(ctx context.Context, id string) error {
+	return r.db.WithContext(ctx).Delete(&User{}, "id = ?", id).Error
 }
 
 func (r *GormRepository) FindUserByEmail(ctx context.Context, email string) (*User, error) {
@@ -180,6 +190,37 @@ func (r *MemoryRepository) ListUsers(_ context.Context) ([]User, error) {
 		return users[i].Email < users[j].Email
 	})
 	return users, nil
+}
+
+func (r *MemoryRepository) UpdateUser(_ context.Context, user *User) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	existing, ok := r.usersByID[user.ID]
+	if !ok {
+		return ErrNotFound
+	}
+	existing.Name = user.Name
+	existing.IsAdmin = user.IsAdmin
+	if user.Email != existing.Email {
+		delete(r.usersByEmail, existing.Email)
+		existing.Email = normalizeEmail(user.Email)
+		r.usersByEmail[existing.Email] = existing
+	}
+	return nil
+}
+
+func (r *MemoryRepository) DeleteUser(_ context.Context, id string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	user, ok := r.usersByID[id]
+	if !ok {
+		return ErrNotFound
+	}
+	delete(r.usersByEmail, user.Email)
+	delete(r.usersByID, id)
+	return nil
 }
 
 func (r *MemoryRepository) FindUserByEmail(_ context.Context, email string) (*User, error) {

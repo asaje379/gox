@@ -7,7 +7,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-const version = "0.1.0-dev"
+var version = "0.1.0-dev"
 
 // NewRootCommand builds the root command without executing it, which keeps the CLI testable.
 func NewRootCommand() *cobra.Command {
@@ -25,6 +25,10 @@ func NewRootCommand() *cobra.Command {
 	cmd.SetOut(os.Stdout)
 	cmd.SetErr(os.Stderr)
 	cmd.AddCommand(newCreateCommand())
+	cmd.AddCommand(newModifyCommand())
+	cmd.AddCommand(newDeleteCommand())
+	cmd.AddCommand(newServeCommand())
+	cmd.AddCommand(newMigrateCommand())
 	cmd.AddCommand(newDoctorCommand())
 	cmd.AddCommand(newHealthCommand())
 	cmd.AddCommand(newWebCommand())

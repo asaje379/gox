@@ -2,6 +2,7 @@ package config
 
 import (
 	"bufio"
+	"log/slog"
 	"os"
 	"strconv"
 	"strings"
@@ -118,4 +119,19 @@ func splitCSV(value string) []string {
 		}
 	}
 	return result
+}
+
+func (c Config) Validate(logger *slog.Logger) {
+	if c.JWTSecret == "change-me-in-production" && c.AppEnv != "local" {
+		logger.Warn("JWT_SECRET is using the default value; generate a strong secret for production use")
+	}
+	if c.DatabaseURL == "" {
+		logger.Warn("DATABASE_URL is empty; database-dependent features will be unavailable")
+	}
+	if c.SwaggerEnabled && c.AppEnv == "production" {
+		logger.Warn("Swagger is enabled in production; consider disabling it or strengthening basic auth credentials")
+	}
+	if c.SwaggerUsername == "admin" && c.SwaggerPassword == "admin" && c.AppEnv != "local" {
+		logger.Warn("Swagger credentials are using defaults; change SWAGGER_USERNAME and SWAGGER_PASSWORD")
+	}
 }

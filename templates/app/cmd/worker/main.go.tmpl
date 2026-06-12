@@ -18,6 +18,7 @@ import (
 func main() {
 	cfg := config.Load()
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	cfg.Validate(logger)
 
 	db, err := database.Connect(cfg)
 	if err != nil {

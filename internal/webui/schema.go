@@ -104,6 +104,60 @@ func DefaultSchema() []Command {
 			},
 		},
 		{
+			ID:          "create-task",
+			Label:       "Create task",
+			Description: "Generate an async worker task",
+			Path:        []string{"create", "task"},
+			Sensitive:   true,
+			Arguments: []Field{
+				{Name: "name", Label: "Name", Type: FieldString, Required: true, Placeholder: "SendWelcomeEmail"},
+			},
+			Options: []Field{
+				{Name: "app-dir", Flag: "app-dir", Label: "App dir", Type: FieldString, Default: "."},
+			},
+		},
+		{
+			ID:          "create-importer",
+			Label:       "Create importer",
+			Description: "Generate an importer extension",
+			Path:        []string{"create", "importer"},
+			Sensitive:   true,
+			Arguments: []Field{
+				{Name: "name", Label: "Resource", Type: FieldString, Required: true, Placeholder: "Products"},
+			},
+			Options: []Field{
+				{Name: "app-dir", Flag: "app-dir", Label: "App dir", Type: FieldString, Default: "."},
+				{Name: "source", Flag: "source", Label: "Source", Type: FieldSelect, Default: "csv", Choices: []string{"csv", "excel"}},
+			},
+		},
+		{
+			ID:          "create-exporter",
+			Label:       "Create exporter",
+			Description: "Generate an exporter extension",
+			Path:        []string{"create", "exporter"},
+			Sensitive:   true,
+			Arguments: []Field{
+				{Name: "name", Label: "Resource", Type: FieldString, Required: true, Placeholder: "Products"},
+			},
+			Options: []Field{
+				{Name: "app-dir", Flag: "app-dir", Label: "App dir", Type: FieldString, Default: "."},
+				{Name: "format", Flag: "format", Label: "Format", Type: FieldSelect, Default: "csv", Choices: []string{"csv", "excel", "pdf"}},
+			},
+		},
+		{
+			ID:          "create-admin-user",
+			Label:       "Create admin user",
+			Description: "Create a superuser in the generated app database",
+			Path:        []string{"create", "admin-user"},
+			Sensitive:   true,
+			Options: []Field{
+				{Name: "database-url", Flag: "database-url", Label: "Database URL", Type: FieldString},
+				{Name: "email", Flag: "email", Label: "Email", Type: FieldString},
+				{Name: "password", Flag: "password", Label: "Password", Type: FieldString},
+				{Name: "name", Flag: "name", Label: "Name", Type: FieldString},
+			},
+		},
+		{
 			ID:          "health",
 			Label:       "Health",
 			Description: "Check a generated application",
@@ -129,16 +183,24 @@ func DefaultSchema() []Command {
 			},
 		},
 		{
-			ID:          "create-admin-user",
-			Label:       "Create admin user",
-			Description: "Create a superuser in the generated app database",
-			Path:        []string{"create", "admin-user"},
+			ID:          "serve",
+			Label:       "Serve",
+			Description: "Start the generated application server",
+			Path:        []string{"serve"},
 			Sensitive:   true,
 			Options: []Field{
+				{Name: "app-dir", Flag: "app-dir", Label: "App dir", Type: FieldString, Default: "."},
+			},
+		},
+		{
+			ID:          "migrate",
+			Label:       "Migrate",
+			Description: "Run database migrations",
+			Path:        []string{"migrate"},
+			Sensitive:   true,
+			Options: []Field{
+				{Name: "app-dir", Flag: "app-dir", Label: "App dir", Type: FieldString, Default: "."},
 				{Name: "database-url", Flag: "database-url", Label: "Database URL", Type: FieldString},
-				{Name: "email", Flag: "email", Label: "Email", Type: FieldString},
-				{Name: "password", Flag: "password", Label: "Password", Type: FieldString},
-				{Name: "name", Flag: "name", Label: "Name", Type: FieldString},
 			},
 		},
 	}

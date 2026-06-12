@@ -14,7 +14,10 @@ type Repository interface {
 	ListGroups(context.Context) ([]Group, error)
 	ListPermissions(context.Context) ([]Permission, error)
 	CreateGroup(context.Context, Group) error
+	UpdateGroup(context.Context, Group) error
+	DeleteGroup(context.Context, string) error
 	CreatePermission(context.Context, Permission) error
+	DeletePermission(context.Context, string) error
 	AddUserToGroup(context.Context, string, string) error
 	AddPermissionToGroup(context.Context, string, string) error
 	UserInGroup(context.Context, string, string) (bool, error)
@@ -70,8 +73,20 @@ func (r *GormRepository) CreateGroup(ctx context.Context, group Group) error {
 	return r.db.WithContext(ctx).FirstOrCreate(&group, Group{ID: group.ID}).Error
 }
 
+func (r *GormRepository) UpdateGroup(ctx context.Context, group Group) error {
+	return r.db.WithContext(ctx).Model(&Group{}).Where("id = ?", group.ID).Updates(map[string]any{"name": group.Name, "description": group.Description}).Error
+}
+
+func (r *GormRepository) DeleteGroup(ctx context.Context, id string) error {
+	return r.db.WithContext(ctx).Where("id = ?", id).Delete(&Group{}).Error
+}
+
 func (r *GormRepository) CreatePermission(ctx context.Context, permission Permission) error {
 	return r.db.WithContext(ctx).FirstOrCreate(&permission, Permission{ID: permission.ID}).Error
+}
+
+func (r *GormRepository) DeletePermission(ctx context.Context, id string) error {
+	return r.db.WithContext(ctx).Where("id = ?", id).Delete(&Permission{}).Error
 }
 
 func (r *GormRepository) AddUserToGroup(ctx context.Context, userID, groupID string) error {
@@ -177,6 +192,30 @@ func (r *MemoryRepository) CreateGroup(_ context.Context, group Group) error {
 	return nil
 }
 
+func (r *MemoryRepository) UpdateGroup(_ context.Context, group Group) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	id := normalize(group.ID)
+	if _, ok := r.groups[id]; !ok {
+		return nil
+	}
+	group.ID = id
+	if group.Name == "" {
+		group.Name = id
+	}
+	r.groups[id] = group
+	return nil
+}
+
+func (r *MemoryRepository) DeleteGroup(_ context.Context, id string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	delete(r.groups, normalize(id))
+	return nil
+}
+
 func (r *MemoryRepository) CreatePermission(_ context.Context, permission Permission) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -187,6 +226,14 @@ func (r *MemoryRepository) CreatePermission(_ context.Context, permission Permis
 		permission.ID = permission.Code
 	}
 	r.permissions[permission.ID] = permission
+	return nil
+}
+
+func (r *MemoryRepository) DeletePermission(_ context.Context, id string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	delete(r.permissions, normalize(id))
 	return nil
 }
 

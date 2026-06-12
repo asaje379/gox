@@ -9,7 +9,7 @@ import (
 
 func TestDefaultSchemaContainsCreateApp(t *testing.T) {
 	ids := CommandIDs(DefaultSchema())
-	if !reflect.DeepEqual(ids, []string{"create-admin-user", "create-app", "create-crud", "create-model", "doctor", "health"}) {
+	if !reflect.DeepEqual(ids, []string{"create-admin-user", "create-app", "create-crud", "create-exporter", "create-importer", "create-model", "create-task", "doctor", "health", "migrate", "serve"}) {
 		t.Fatalf("unexpected command ids: %+v", ids)
 	}
 }
